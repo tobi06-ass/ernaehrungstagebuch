@@ -167,6 +167,10 @@ details>summary::-webkit-details-marker{display:none}
 details>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg);margin-left:auto;margin-right:4px;transition:transform .2s}
 details[open]>summary::after{transform:rotate(-135deg)}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.nlist{margin-top:6px}.nr{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}.nr:last-child{border-bottom:0}
+.nr .nn{flex:1;min-width:0;font-weight:500;line-height:1.3}.nr .nn small{display:block;font-size:12px;font-weight:400;color:var(--mut);margin-top:2px}
+.nr .nv{display:flex;align-items:center;gap:8px;white-space:nowrap;text-align:right}.nr .nv b{font-weight:600;font-variant-numeric:tabular-nums}.nr .nv .st{min-width:3.6em;text-align:center}
+.nr.sub{padding-left:16px}.nr.sub .nn{font-weight:400;font-size:14px}
 .tbl th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;padding:8px 6px;border-bottom:1.5px solid var(--line)}
 .tbl td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 .tbl tr.sub td:first-child{padding-left:20px;color:var(--mut)}
@@ -295,7 +299,7 @@ footer{color:var(--mut);font-size:13px;padding:10px 0 30px}
   <div class="card" id="goalCard"></div>
   <div class="card" id="waterSum"></div>
   <div class="card"><h2>Auf einen Blick</h2><div class="pills" id="glance"></div>
-    <details style="margin-top:12px"><summary>Alle Nährwerte mit Richtwerten</summary><div class="scroll"><table class="tbl" id="ntab"></table></div>
+    <details style="margin-top:12px"><summary>Alle Nährwerte mit Richtwerten</summary><div class="nlist" id="ntab"></div>
     <p class="small mut">Richtwerte nach DGE und WHO (Zucker und gesättigte Fettsäuren unter 10 % der Energie, Salz höchstens 6 g).</p></details></div>
   <div id="kcalChart"></div>
   <div class="card" id="intakeCard" hidden></div>
@@ -589,9 +593,9 @@ function renderHeute(){
     const mc=MICRO.reduce((s,k)=>s+cl(avg[k]/T[k]),0)/MICRO.length,mcC=running?'ref':mc>=.9?'ok':mc>=.6?'mid':'low';
     ps.push({x:{n:'Vitamine & Mineralstoffe'},c:mcC,l:running?'bisher':mc>=.9?'gut gedeckt':mc>=.6?'teilweise gedeckt':'zu wenig',p:mc});
     $('#glance').innerHTML=ps.sort((a,b)=>order[a.c]-order[b.c]).map(a=>`<span class="pill ${a.c}">${a.x.n.replace('davon ','')}: ${f(a.p*100)} % · ${a.l}</span>`).join('');}
-  $('#ntab').innerHTML=`<thead><tr><th>Nährstoff</th><th class="num">${multi?'Ø / Tag':'Menge'}</th>${multi?'<th class="num hn">Summe</th>':''}<th class="num hn">Richtwert</th><th>Bewertung</th></tr></thead><tbody>`+
-   NUT.map(x=>{const v=avg[x.k],t=T[x.k],[c,l]=status(x,v,t,running),p=t?v/t:0;
-    return`<tr class="${SUB.includes(x.k)?'sub':''}"><td>${x.n}</td><td class="num">${f(v,x.d)} ${x.u}${sup[x.k]>0?`<div class="small mut" style="white-space:nowrap">davon ${f(sup[x.k],x.d||1)} aus Ergänzungen</div>`:''}</td>${multi?`<td class="num hn">${f(sum[x.k],x.d)} ${x.u}</td>`:''}<td class="num hn">${x.t==='max'?'max. ':x.t==='min'?'mind. ':''}${f(t,x.d)} ${x.u}</td><td>${n?`<span class="st ${c}">${f(p*100)} %<span class="hn"> · ${l}</span></span>`:''}</td></tr>`}).join('')+'</tbody>';
+  $('#ntab').innerHTML=NUT.map(x=>{const v=avg[x.k],t=T[x.k],[c,l]=status(x,v,t,running),p=t?v/t:0,sub=SUB.includes(x.k);
+    const info=[(multi?'Ø pro Tag · ':'')+'Richtwert '+(x.t==='max'?'max. ':x.t==='min'?'mind. ':'')+f(t,x.d)+' '+x.u,multi?'Summe '+f(sum[x.k],x.d)+' '+x.u:'',sup[x.k]>0?'davon '+f(sup[x.k],x.d||1)+' '+x.u+' aus Ergänzungen':'',n&&l?l:''].filter(Boolean).join(' · ');
+    return`<div class="nr${sub?' sub':''}"><div class="nn">${sub?x.n.replace(/^davon /,'<span class="mut">davon</span> '):x.n}<small>${info}</small></div><div class="nv"><b>${f(v,x.d)} ${x.u}</b>${n?`<span class="st ${c}">${f(p*100)} %</span>`:''}</div></div>`}).join('');
   if(multi){const vals=days.map(d=>S.meals.some(m=>m.date===d)?dayTot(d).kcal:null),mx=Math.max(T.kcal*1.4,...vals.map(v=>v||0)),L=days.length,narrow=innerWidth<520;
     $('#kcalChart').innerHTML=`<div class="card"><h2>Kalorien pro Tag</h2><div class="cols" style="grid-template-columns:repeat(${L},minmax(0,1fr))">${vals.map((v,i)=>{const[c]=v==null?['none']:status(N('kcal'),v,T.kcal,days[i]===today);return`<div class="${c}" style="height:${v==null?2:(v/mx*100).toFixed(1)}%" title="${esc(days[i])}: ${v==null?'keine Einträge':f(v)+' kcal'}"></div>`}).join('')}<div class="tline" style="bottom:${(T.kcal/mx*100).toFixed(1)}%"><span>Ziel ${f(T.kcal)}</span></div></div><div class="clabels" style="grid-template-columns:repeat(${L},minmax(0,1fr))">${r.map((d,i)=>`<span>${per==='woche'?DN[d.getDay()].slice(0,2):(narrow&&i%3&&i!==L-1?'':d.getDate())}</span>`).join('')}</div></div>`;
   }else $('#kcalChart').innerHTML='';
