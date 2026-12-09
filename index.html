@@ -110,6 +110,24 @@ label>input,label>select,label>textarea{margin-top:5px;font-weight:400;color:var
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--card)}
 .dnav{display:flex;align-items:center;gap:6px;flex:1 1 280px;justify-content:flex-end}
 .dnav .ic{width:44px;padding:0;font-size:22px;line-height:1}
+.calbtn svg{width:22px;height:22px}
+.cal{max-width:560px;margin:0 auto;width:100%}
+.calhd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 10px}.calhd h3{margin:0;font-size:18px}
+.calg{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.calg .wd{text-align:center;font-size:12px;color:var(--mut);font-weight:600;padding:2px 0}
+.calg button.cd{aspect-ratio:1/1.05;min-height:40px;padding:4px 0 0;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;font-size:15px}
+.calg button.cd small{font-size:11px;font-weight:700;opacity:.85}
+.calg button.cd.has{color:#16261d;border-color:transparent}
+.calg button.cd.c0{background:#ef5b45;color:#fff}.calg button.cd.c1{background:#f59a3c}.calg button.cd.c2{background:#f5c84a}.calg button.cd.c3{background:#9bd06a}.calg button.cd.c4{background:#2fb072;color:#fff}
+.calg button.cd.run{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.35) 0 4px,transparent 4px 8px)}
+.calg button.cd.today{outline:2px solid var(--ink);outline-offset:1px}
+.calg button.cd.sel{box-shadow:0 0 0 3px var(--g)}
+.calg button.cd:disabled{opacity:.35}
+.calg .pad{visibility:hidden}
+.calleg{display:flex;flex-wrap:wrap;gap:8px 12px;font-size:12px;color:var(--mut);margin:12px 0 0}.calleg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-2px}
+.calpv{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.calpv .pvh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.calpv .pvs{font-size:22px;font-weight:800;padding:2px 10px;border-radius:6px}
+.calpv ul{margin:8px 0 0;padding-left:18px}.calpv li{margin:2px 0}
 .plabel{font-weight:700;text-align:center;flex:1}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:14px}
 .hero>.card{margin-top:14px}
@@ -253,7 +271,7 @@ footer{color:var(--mut);font-size:13px;padding:10px 0 30px}
 <section id="v-heute" hidden>
   <div class="pnav">
     <div class="seg" id="perSeg"><button data-p="tag">Tag</button><button data-p="woche">Woche</button><button data-p="monat">Monat</button></div>
-    <div class="dnav"><button class="ghost ic" id="prev" aria-label="Zurück">‹</button><div class="plabel" id="plabel"></div><button class="ghost ic" id="next" aria-label="Weiter">›</button><button class="ghost" id="today">Heute</button></div>
+    <div class="dnav"><button class="ghost ic" id="prev" aria-label="Zurück">‹</button><div class="plabel" id="plabel"></div><button class="ghost ic" id="next" aria-label="Weiter">›</button><button class="ghost" id="today">Heute</button><button class="ghost ic calbtn" id="calBtn" aria-label="Kalender" title="Kalender (oder nach links wischen)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button></div>
   </div>
   <div class="hero">
     <div class="card"><div class="gauge"><svg id="gauge" viewBox="0 0 240 132" role="img" aria-label="Tacho Ernährungsqualität"></svg><div class="score" id="score">–</div><div class="verdict" id="verdict"></div></div><p class="small mut" id="scoreNote" style="margin-bottom:0;text-align:center"></p></div>
@@ -709,6 +727,46 @@ function dishOpts(m,i){const it=m.items[i];if(!it)return;
       if(mv!==m.type)await moveItem(m,i,mv);else{rerender();toast('Gespeichert')}}}}
 $('#perSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){per=b.dataset.p;renderHeute()}});
 const shift=k=>{if(per==='tag')anchor=addD(anchor,k);else if(per==='woche')anchor=addD(anchor,7*k);else anchor=new Date(anchor.getFullYear(),anchor.getMonth()+k,1);renderHeute()};
+/* Kalender: Vollbild, Tage in Tacho-Farbe */
+const SCOL=['#ef5b45','#f59a3c','#f5c84a','#9bd06a','#2fb072'],sBand=s=>Math.min(4,Math.floor(cl(s/100)*5));
+function dayScoreOf(d){if(!S.meals.some(m=>m.date===d))return null;return dayScore(dayTot(d),targets().T,dayQ(d))}
+let calM=null,calSel=null;
+function openCal(){const a=anchor;calM=new Date(a.getFullYear(),a.getMonth(),1);calSel=per==='tag'?ymd(a):null;renderCal()}
+function renderCal(){const y=calM.getFullYear(),mo=calM.getMonth(),n=new Date(y,mo+1,0).getDate(),off=(calM.getDay()+6)%7,td=ldToday();
+  const cells=[...Array(off)].map(()=>'<span class="pad"></span>').concat([...Array(n)].map((_,i)=>{const d=ymd(new Date(y,mo,i+1)),fut=d>td,sc=fut?null:dayScoreOf(d);
+    return`<button class="cd${sc!=null?' has c'+sBand(sc):''}${d===td?' today':''}${d===td&&sc!=null?' run':''}${d===calSel?' sel':''}" data-d="${d}"${fut?' disabled':''} aria-label="${i+1}. ${MN[mo]}${sc!=null?': '+Math.round(sc)+' Punkte, '+verdict(sc):''}">${i+1}${sc!=null?`<small>${Math.round(sc)}</small>`:''}</button>`}));
+  const nextOk=new Date(y,mo+1,1)<=pd(td);
+  openDlg(`<div class="sin cal"><div class="shd"><button class="ghost ic" data-c="x" aria-label="Zurück">‹</button><h2 id="dlgT">Kalender</h2></div>
+   <div class="calhd"><button class="ghost ic" data-c="pm" aria-label="Voriger Monat">‹</button><h3>${MN[mo]} ${y}</h3><button class="ghost ic" data-c="nm" aria-label="Nächster Monat"${nextOk?'':' disabled'}>›</button></div>
+   <div class="calg">${['Mo','Di','Mi','Do','Fr','Sa','So'].map(w=>`<span class="wd">${w}</span>`).join('')}${cells.join('')}</div>
+   <div class="calleg">${['unter 20','20–39','40–59','60–79','ab 80'].map((l,i)=>`<span><i style="background:${SCOL[i]}"></i>${l}</span>`).join('')}<span>gestreift = Tag läuft noch</span></div>
+   <div id="calPv">${calSel?calPreview(calSel):'<p class="small mut" style="margin:14px 0 0">Tippe auf einen Tag für eine Vorschau. Mit einem Wisch nach links oder rechts wechselst du den Monat.</p>'}</div></div>`,'screen');
+  const g=$('#dlg .calg');let sx=0,sy=0;
+  g.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY},{passive:true});
+  g.addEventListener('touchend',e=>{const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.abs(dx)>60&&Math.abs(dx)>2*Math.abs(dy)){if(dx<0&&!nextOk)return;calM=new Date(y,mo+(dx<0?1:-1),1);renderCal()}},{passive:true});
+  $('#dlg').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const c=b.dataset.c;
+    if(c==='x')return closeDlg();if(c==='pm'||c==='nm'){calM=new Date(y,mo+(c==='nm'?1:-1),1);return renderCal()}
+    if(c==='open'){const d=b.dataset.d;closeAll();per='tag';anchor=pd(d);nav('heute');renderHeute();return}
+    if(b.dataset.d){calSel=b.dataset.d;$('#dlg .calg .sel')?.classList.remove('sel');b.classList.add('sel');$('#calPv').innerHTML=calPreview(calSel);$('#calPv').scrollIntoView({block:'nearest',behavior:'smooth'})}}}
+function calPreview(d){const sc=dayScoreOf(d),dt=pd(d),{T}=targets(),run=d===ldToday();
+  const head=`<div class="pvh"><b>${DN[dt.getDay()]}, ${dt.getDate()}. ${MN[dt.getMonth()]}</b>${sc!=null?`<span class="pvs" style="background:${SCOL[sBand(sc)]};color:${sBand(sc)===0||sBand(sc)===4?'#fff':'#16261d'}">${Math.round(sc)}</span>`:''}</div>`;
+  if(sc==null)return`<div class="calpv">${head}<p class="mut" style="margin:6px 0 0">An diesem Tag ist nichts eingetragen.</p></div>`;
+  const t=dayTot(d),ms=dayMeals(d),wt=(S.water||[]).filter(w=>w.date===d).reduce((a,w)=>a+(+w.ml||0),0);
+  return`<div class="calpv">${head}<div class="small" style="margin-top:2px"><b>${verdict(sc)}</b>${run?' · Tag läuft noch':''}</div>
+   <div class="small mut" style="margin-top:6px">${f(t.kcal)} von ${f(T.kcal)} kcal · Eiweiß ${f(t.protein)} g · Ballaststoffe ${f(t.fiber)} g${wt?' · Wasser '+f(wt/1000,1)+' L':''}</div>
+   <ul class="small">${ms.map(m=>`<li><b>${esc(m.type)}:</b> ${esc((m.items||[]).map(i=>i.name).join(', '))}</li>`).join('')}</ul>
+   <div class="row" style="justify-content:flex-end;margin-top:10px"><button data-c="open" data-d="${d}">In der Übersicht öffnen</button></div></div>`}
+$('#calBtn').onclick=openCal;
+/* Wisch nach links in der Übersicht öffnet den Kalender; senkrechtes Scrollen bleibt unberührt */
+{let st=null;const vh=$('#v-heute');
+  vh.addEventListener('touchstart',e=>{const t=e.touches[0];st=null;if(e.touches.length>1||!$('#ovl').hidden)return;
+    if(t.clientX<30||t.clientX>innerWidth-30)return; /* Ränder gehören der Zurück-Geste */
+    let el=e.target;while(el&&el!==vh){if(el.scrollWidth>el.clientWidth+4&&/(auto|scroll)/.test(getComputedStyle(el).overflowX))return;el=el.parentElement}
+    st={x:t.clientX,y:t.clientY,t:Date.now(),lock:null}},{passive:true});
+  vh.addEventListener('touchmove',e=>{if(!st)return;const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
+    if(!st.lock&&(Math.abs(dx)>12||Math.abs(dy)>12))st.lock=Math.abs(dx)>Math.abs(dy)*1.8?'x':'y';if(st.lock==='y')st=null},{passive:true});
+  vh.addEventListener('touchend',e=>{if(!st)return;const t=e.changedTouches[0],dx=t.clientX-st.x,dy=t.clientY-st.y,dt=Date.now()-st.t;const ok=st.lock==='x'&&dx<-80&&Math.abs(dy)<60&&dt<800;st=null;if(ok)openCal()},{passive:true});
+  vh.addEventListener('touchcancel',()=>st=null,{passive:true})}
 $('#prev').onclick=()=>shift(-1);$('#next').onclick=()=>shift(1);$('#today').onclick=()=>{anchor=pd(ldToday());renderHeute()};
 
 $('#assessBtn').onclick=async()=>{const b=$('#assessBtn'),r=range().map(ymd),{T}=targets(),td=ldToday(),logged=r.filter(d=>S.meals.some(m=>m.date===d)&&(per==='tag'||d<td));
@@ -1023,7 +1081,7 @@ function setTitle(v){const T={heute:'Übersicht',erfassen:'Hinzufügen',gewicht:
     if(!isT)$('#dToday').onclick=()=>{anchor=pd(ldToday());route()}}
   else $('#ttl').innerHTML=`<h1>${T[v]||'Ernährungstagebuch'}</h1>`}
 /* Symbole (Linien, eckig) */
-const IC={moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',scale:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9a4 4 0 0 1 8 0"/><path d="M12 9l1.5-2"/>',doc:'<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+const IC={cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',scale:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9a4 4 0 0 1 8 0"/><path d="M12 9l1.5-2"/>',doc:'<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4-6.5 8-6.5s7 2 8 6.5"/>',copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',
   key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',save:'<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',hist:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',cloud:'<path d="M7 18h11a4 4 0 0 0 .5-8A6 6 0 0 0 7 9a4.5 4.5 0 0 0 0 9z"/>',imp:'<path d="M12 21V9M7 14l5-5 5 5M4 3h16"/>',search:'<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/>'};
 const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="square" aria-hidden="true">${IC[k]||''}</svg>`;
