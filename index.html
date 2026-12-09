@@ -111,7 +111,7 @@ label>input,label>select,label>textarea{margin-top:5px;font-weight:400;color:var
 .dnav{display:flex;align-items:center;gap:6px;flex:1 1 280px;justify-content:flex-end}
 .dnav .ic{width:44px;padding:0;font-size:22px;line-height:1}
 .calbtn svg{width:22px;height:22px}
-.cal{max-width:560px;margin:0 auto;width:100%}
+.cal{max-width:560px;margin:0 auto;width:100%;overflow-x:hidden}
 .calhd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 10px}.calhd h3{margin:0;font-size:18px}
 .calg{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
 .calg .wd{text-align:center;font-size:12px;color:var(--mut);font-weight:600;padding:2px 0}
@@ -740,9 +740,9 @@ function renderCal(){const y=calM.getFullYear(),mo=calM.getMonth(),n=new Date(y,
    <div class="calhd"><button class="ghost ic" data-c="pm" aria-label="Voriger Monat">‹</button><h3>${MN[mo]} ${y}</h3><button class="ghost ic" data-c="nm" aria-label="Nächster Monat"${nextOk?'':' disabled'}>›</button></div>
    <div class="calg">${['Mo','Di','Mi','Do','Fr','Sa','So'].map(w=>`<span class="wd">${w}</span>`).join('')}${cells.join('')}</div>
    <div class="calleg">${['unter 20','20–39','40–59','60–79','ab 80'].map((l,i)=>`<span><i style="background:${SCOL[i]}"></i>${l}</span>`).join('')}<span>gestreift = Tag läuft noch</span></div>
-   <div id="calPv">${calSel?calPreview(calSel):'<p class="small mut" style="margin:14px 0 0">Tippe auf einen Tag für eine Vorschau. Wisch nach rechts bringt dich zurück zur Übersicht.</p>'}</div></div>`,'screen');
+   <div id="calPv">${calSel?calPreview(calSel):'<p class="small mut" style="margin:14px 0 0">Tippe auf einen Tag für eine Vorschau. Auf dem Kalender wischen wechselt den Monat. Wisch darunter nach rechts bringt dich zurück zur Übersicht.</p>'}</div></div>`,'screen');
   $('#dlg').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const c=b.dataset.c;
-    if(c==='x')return calOut();if(c==='pm'||c==='nm'){calM=new Date(y,mo+(c==='nm'?1:-1),1);return renderCal()}
+    if(c==='x')return calOut();if(c==='pm'||c==='nm')return calSlide(c==='nm'?1:-1);
     if(c==='open'){const d=b.dataset.d;per='tag';anchor=pd(d);renderHeute();scrollTo(0,0);calOut();return}
     if(b.dataset.d){calSel=b.dataset.d;$('#dlg .calg .sel')?.classList.remove('sel');b.classList.add('sel');$('#calPv').innerHTML=calPreview(calSel);$('#calPv').scrollIntoView({block:'nearest',behavior:'smooth'})}}}
 function calPreview(d){const sc=dayScoreOf(d),dt=pd(d),{T}=targets(),run=d===ldToday();
@@ -764,15 +764,23 @@ const calOpen=()=>!!$('#dlg .cal')&&!$('#ovl').hidden;
 function calIn(){calSet(innerWidth,false);requestAnimationFrame(()=>requestAnimationFrame(()=>calSet(0,true)))}
 let calOutT=0;function calOut(){if(!calOpen())return;calSet(innerWidth,true);clearTimeout(calOutT);calOutT=setTimeout(()=>{calReset();if(calOpen())closeDlg()},300)}
 $('#calBtn').onclick=()=>{openCal();calIn()};
-/* Im Kalender: nach rechts wischen schließt */
+/* Monat wechseln mit gleitendem Raster */
+const calNextOk=()=>new Date(calM.getFullYear(),calM.getMonth()+1,1)<=pd(ldToday());
+const calG=()=>$('#dlg .calg'),calH=()=>$('#dlg .calhd h3');
+function calGSet(x,anim){[calG(),calH()].forEach(e=>{if(!e)return;e.style.transition=anim?'transform .22s '+EASE+', opacity .22s':'none';e.style.transform=x?`translate3d(${x}px,0,0)`:'';e.style.opacity=String(1-Math.min(1,Math.abs(x)/innerWidth)*.6)})}
+let calBusy=false;
+function calSlide(dir){if(calBusy||(dir>0&&!calNextOk()))return calGSet(0,true);calBusy=true;const W=innerWidth;calGSet(-dir*W,true);
+  setTimeout(()=>{calM=new Date(calM.getFullYear(),calM.getMonth()+dir,1);renderCal();calGSet(dir*W,false);requestAnimationFrame(()=>requestAnimationFrame(()=>{calGSet(0,true);setTimeout(()=>calBusy=false,230)}))},200)}
+/* Im Kalender: auf dem Raster wischen = Monat, sonst nach rechts wischen = schließen */
 {let st=null;const dl=$('#dlg');
-  dl.addEventListener('touchstart',e=>{st=null;if(!calOpen()||e.touches.length>1)return;const t=e.touches[0];if(t.clientX<30)return;st={x:t.clientX,y:t.clientY,t:Date.now(),lock:null}},{passive:true});
+  dl.addEventListener('touchstart',e=>{st=null;if(!calOpen()||calBusy||e.touches.length>1)return;const t=e.touches[0];if(t.clientX<30)return;st={x:t.clientX,y:t.clientY,t:Date.now(),lock:null,g:!!e.target.closest('.calg,.calhd')}},{passive:true});
   dl.addEventListener('touchmove',e=>{if(!st)return;const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
-    if(!st.lock&&(Math.abs(dx)>12||Math.abs(dy)>12))st.lock=dx>0&&Math.abs(dx)>Math.abs(dy)*1.8?'x':'y';
-    if(st.lock==='y'){st=null;return}if(st.lock==='x')calSet(dx,false)},{passive:true});
-  const end=e=>{if(!st)return;const t=e.changedTouches[0],dx=t.clientX-st.x,v=dx/Math.max(1,Date.now()-st.t),lk=st.lock;st=null;if(lk!=='x')return;
+    if(!st.lock&&(Math.abs(dx)>12||Math.abs(dy)>12))st.lock=(st.g||dx>0)&&Math.abs(dx)>Math.abs(dy)*1.8?'x':'y';
+    if(st.lock==='y'){st=null;return}if(st.lock==='x'){if(st.g)calGSet(dx<0&&!calNextOk()?dx*.25:dx,false);else calSet(dx,false)}},{passive:true});
+  const end=e=>{if(!st)return;const t=e.changedTouches[0],dx=t.clientX-st.x,v=dx/Math.max(1,Date.now()-st.t),lk=st.lock,g=st.g;st=null;if(lk!=='x')return;
+    if(g){if(Math.abs(dx)>innerWidth*.22||(Math.abs(v)>.5&&Math.abs(dx)>40))calSlide(dx<0?1:-1);else calGSet(0,true);return}
     if(dx>innerWidth*.33||(v>.5&&dx>40))calOut();else calSet(0,true)};
-  dl.addEventListener('touchend',end,{passive:true});dl.addEventListener('touchcancel',()=>{if(st&&st.lock==='x')calSet(0,true);st=null},{passive:true})}
+  dl.addEventListener('touchend',end,{passive:true});dl.addEventListener('touchcancel',()=>{if(st&&st.lock==='x'){st.g?calGSet(0,true):calSet(0,true)}st=null},{passive:true})}
 /* Wisch nach links in der Übersicht öffnet den Kalender; senkrechtes Scrollen bleibt unberührt */
 {let st=null;const vh=$('#v-heute');
   vh.addEventListener('touchstart',e=>{const t=e.touches[0];st=null;if(e.touches.length>1||!$('#ovl').hidden)return;
