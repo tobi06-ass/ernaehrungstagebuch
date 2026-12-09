@@ -187,6 +187,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .dish>summary{padding:8px 0;font-weight:500}
 .qcard>summary{gap:10px}.qcard>summary h2{font-size:18px;white-space:nowrap}.qcard>summary small{margin-left:auto;font-weight:500;white-space:nowrap}.qcard>summary::after{margin-left:6px}
 .chip svg{width:16px;height:16px;vertical-align:-3px}
+.chip.tsel[aria-pressed=true]{background:var(--g);color:#fff;border-color:var(--g)}
 .qh{font-size:13px;font-weight:700;color:var(--mut);margin:4px 0 6px}.qh+.chips{margin-bottom:10px}
 .rate{display:inline-flex;align-items:baseline;line-height:1.35;gap:6px;font-size:13px;font-weight:600;padding:3px 10px;border-radius:6px;background:var(--soft)}
 .rate::before{content:"";width:8px;height:8px;border-radius:2px;flex:none;align-self:center}
@@ -1091,38 +1092,61 @@ const RZ_PROMPT=()=>`Du bist die Rezept-Analyse eines deutschen Ernährungstageb
 1. Erkenne jede Zutat mit Menge in Gramm (Flüssigkeiten in ml; Stück-, Löffel- und Tassenangaben in Gramm umrechnen, z. B. 1 Zwiebel ≈ 80 g, 1 EL Öl ≈ 10 g). Nährwerte je Zutat pro 100 g im Rohzustand (bzw. wie eingekauft), dazu fvl (Anteil Obst, Gemüse, Hülsenfrüchte, Nüsse in %) und nova (1–4).
 2. Berücksichtige die Zubereitung für das fertige Gericht: Gewichtsänderung (Wasserverlust beim Braten, Backen, Reduzieren; Wasseraufnahme beim Kochen von Nudeln, Reis, Hülsenfrüchten), aufgenommenes oder abgegossenes Bratfett, Nährstoffverluste durch Hitze und Kochwasser (z. B. Vitamin C, Folat, B1), Salz aus Kochwasser. Gib das Gesamtgewicht des fertigen Gerichts und die Nährwerte pro 100 g des fertigen Gerichts an. nova und fvl für das fertige Gericht.
 3. Gib einen kurzen, appetitlichen Namen wie auf einer Speisekarte, außer die Person hat einen Namen vorgegeben.
+4. meal_types: zu welchen Mahlzeiten das Gericht typischerweise passt, eine oder mehrere aus Frühstück, Mittagessen, Abendessen, Snack.
+5. Das Rezept kann auch als Foto, Screenshot oder Datei (z. B. PDF) beiliegen, auch mehrseitig oder abfotografiert aus einem Kochbuch. Lies dann Zutaten, Mengen, Portionen und Zubereitung daraus. servings: Portionen laut Rezept (0, wenn nicht angegeben; eine Angabe der Person hat Vorrang). ingredients_text: die Zutatenliste als Text, eine Zutat pro Zeile mit Menge. preparation_text: die Zubereitung kurz zusammengefasst.
 ${(RECPROMPT.match(/Einheiten in per100:[^\n]*/)||[''])[0]}
 Antworte nur mit JSON in genau dieser Form:
-{"name":"","total_cooked_g":0,"per100_cooked":${PER},"fvl":0,"nova":1,"ingredients":[{"name":"","amount":0,"unit":"g","per100":${PER},"fvl":0,"nova":1}],"notes":"ein bis zwei Sätze, was die Zubereitung an Gewicht und Nährwerten verändert"}`;
-async function analyzeRecipe(r){if(!sample)throw new Error('Claude ist noch nicht eingerichtet (⋮ › Einstellungen › Claude-Zugang).');
-  const v=await sample.json(RZ_PROMPT()+`\n\nVorgegebener Name: ${r.name||'(keiner)'}\nPortionen: ${r.servings}\nZutaten:\n${r.ing}\nZubereitung:\n${r.prep||'(keine Angabe)'}`,{modelTier:'complex'});
+{"name":"","meal_types":["Mittagessen"],"servings":0,"ingredients_text":"","preparation_text":"","total_cooked_g":0,"per100_cooked":${PER},"fvl":0,"nova":1,"ingredients":[{"name":"","amount":0,"unit":"g","per100":${PER},"fvl":0,"nova":1}],"notes":"ein bis zwei Sätze, was die Zubereitung an Gewicht und Nährwerten verändert"}`;
+async function analyzeRecipe(r,att={}){if(!sample)throw new Error('Claude ist noch nicht eingerichtet (⋮ › Einstellungen › Claude-Zugang).');
+  const o={modelTier:'complex'};if(att.images&&att.images.length)o.images=att.images;if(att.docs&&att.docs.length)o.docs=att.docs;
+  const v=await sample.json(RZ_PROMPT()+`\n\nVorgegebener Name: ${r.name||'(keiner)'}\nPortionen (Angabe der Person): ${r.svSet?r.servings:'(keine, nimm die aus dem Rezept, sonst 2)'}\nZutaten:\n${r.ing||'(siehe Anhang)'}\nZubereitung:\n${r.prep||'(keine Angabe oder siehe Anhang)'}`,o);
+  if(!r.svSet&&num(v?.servings)>0)r.servings=Math.min(50,Math.round(num(v.servings)));
   const parts=(Array.isArray(v?.ingredients)?v.ingredients:[]).slice(0,40).map(c=>({name:String(c?.name||'').slice(0,80),amount:num(c?.amount),unit:c?.unit==='ml'?'ml':'g',per100:normPer(c?.per100),fvl:Math.min(100,num(c?.fvl)),nova:Math.min(4,Math.round(num(c?.nova)))})).filter(c=>c.name&&c.amount);
   if(!parts.length)throw new Error('Keine Zutaten erkannt. Schreib die Zutaten bitte mit Mengen auf.');
   const raw=parts.reduce((s,c)=>s+c.amount,0),total=num(v?.total_cooked_g)||raw,sv=Math.max(1,r.servings||1),pw=Math.round(total/sv);
   let per100=normPer(v?.per100_cooked);if(!(per100.kcal>0))per100=aggPer(parts);
-  return{name:(r.name||String(v?.name||'Eigenes Rezept')).slice(0,120),total:Math.round(total),raw:Math.round(raw),notes:String(v?.notes||'').slice(0,400),
+  const mt=(Array.isArray(v?.meal_types)?v.meal_types:[]).filter(t=>MEALS.includes(t));
+  return{servings:r.servings,ing:r.ing||String(v?.ingredients_text||'').slice(0,4000),prep:r.prep||String(v?.preparation_text||'').slice(0,4000),name:(r.name||String(v?.name||'Eigenes Rezept')).slice(0,120),types:r.types&&r.types.length?r.types:mt,total:Math.round(total),raw:Math.round(raw),notes:String(v?.notes||'').slice(0,400),
     item:{name:'',brand:'',source:'Eigenes Rezept',confidence:1,amount:pw,pw,unit:'g',hint:'1 Portion',alts:[],q:'',seen:'',per100,
       parts:parts.map(c=>({...c,amount:Math.round(c.amount/sv*10)/10})),fvl:Math.min(100,num(v?.fvl)),nova:Math.min(4,Math.max(1,Math.round(num(v?.nova)||3)))}}}
 function rzItem(r){return{...clean(r.item),name:r.name,recipe:r.id}}
 function openRecipes(){const L=[...(S.recipes||[])].sort((a,b)=>a.name.localeCompare(b.name,'de'));
   openDlg(`<div class="sin"><div class="shd"><button class="ghost ic" data-r="x" aria-label="Zurück">‹</button><h2 id="dlgT">Rezepte</h2></div>
    <button class="pri" data-r="new" style="width:100%">+ Neues Rezept</button>
-   <div class="menu2" style="margin-top:12px">${L.length?L.map(r=>`<button class="mi" data-rid="${esc(r.id)}">${ic('pot')}<span><b>${esc(r.name)}</b><small>${r.servings===1?'1 Portion':r.servings+' Portionen'} · ${f(r.item.per100.kcal*r.item.amount/100)} kcal pro Portion (${f(r.item.amount)} g)</small></span><em>›</em></button>`).join(''):'<p class="mut">Noch keine Rezepte. Lege eins an: Zutaten und Zubereitung eintragen, Claude rechnet die Nährwerte für das fertige Gericht aus. Danach findest du es beim Hinzufügen unter „Deine Gerichte“.</p>'}</div></div>`,'screen');
+   <div class="menu2" style="margin-top:12px">${L.length?L.map(r=>`<button class="mi" data-rid="${esc(r.id)}">${ic('pot')}<span><b>${esc(r.name)}</b><small>${rzTypes(r).length===MEALS.length?'Jede Mahlzeit':rzTypes(r).join(', ')} · ${f(r.item.per100.kcal*r.item.amount/100)} kcal pro Portion</small></span><em>›</em></button>`).join(''):'<p class="mut">Noch keine Rezepte. Lege eins an: Zutaten und Zubereitung eintragen, Claude rechnet die Nährwerte für das fertige Gericht aus. Danach findest du es beim Hinzufügen unter „Deine Gerichte“.</p>'}</div></div>`,'screen');
   $('#dlg').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.r==='x')return closeDlg();if(b.dataset.r==='new')return recipeForm();if(b.dataset.rid)recipeDlg(b.dataset.rid)}}
-function recipeForm(pre){const r=pre||{name:'',servings:2,ing:'',prep:''};
+const zumT=t=>t==='Snack'?'als Snack':'zum '+t;
+const rzTypes=r=>r.types&&r.types.length?r.types:MEALS;
+const typeChips=(sel,attr)=>`<div class="chips" style="margin-top:6px">${MEALS.map(t=>`<button type="button" class="chip tsel" ${attr}="${t}" aria-pressed="${sel.includes(t)}">${t}</button>`).join('')}</div>`;
+function recipeForm(pre){const r=pre||{name:'',servings:2,ing:'',prep:'',types:[]};let types=[...(r.types||[])],att={images:[],docs:[],names:[]};
   openDlg(`<div class="sin"><div class="shd"><button class="ghost ic" data-r="x" aria-label="Zurück">‹</button><h2 id="dlgT">${pre?'Rezept bearbeiten':'Neues Rezept'}</h2></div>
    <label>Name <small class="mut">(leer lassen = Claude schlägt einen vor)</small><input id="rzName" value="${esc(r.name)}" placeholder="z. B. Omas Linseneintopf"></label>
    <label style="margin-top:10px">Portionen<input id="rzSv" inputmode="numeric" value="${r.servings}" style="max-width:120px"></label>
-   <label style="margin-top:10px">Zutaten<textarea id="rzIng" rows="7" placeholder="z. B.\n250 g rote Linsen\n1 Zwiebel\n2 Karotten\n1 EL Olivenöl\n800 ml Gemüsebrühe">${esc(r.ing)}</textarea></label>
+   <div style="margin-top:10px"><label style="margin:0">Passt zu <small class="mut">(mehrere möglich, leer = Claude schlägt vor)</small></label><div id="rzT">${typeChips(types,'data-t')}</div></div>
+   <div style="margin-top:12px"><label style="margin:0">Rezept als Bild oder Datei <small class="mut">(optional, z. B. Kochbuchseite, Screenshot, PDF)</small></label>
+    <div class="drops" style="margin-top:6px"><label class="drop"><input type="file" id="rzCam" accept="image/*" capture="environment">📷 Foto aufnehmen</label><label class="drop"><input type="file" id="rzFile" accept="image/*,application/pdf,.pdf,text/plain,.txt,.md" multiple>📄 Bild oder Datei</label></div>
+    <div id="rzAtt" class="small" style="margin-top:6px"></div></div>
+   <label style="margin-top:10px">Zutaten <small class="mut">(oder als Text einfügen)</small><textarea id="rzIng" rows="7" placeholder="z. B.\n250 g rote Linsen\n1 Zwiebel\n2 Karotten\n1 EL Olivenöl\n800 ml Gemüsebrühe">${esc(r.ing)}</textarea></label>
    <label style="margin-top:10px">Zubereitung <small class="mut">(wird nicht angezeigt, hilft nur beim Berechnen)</small><textarea id="rzPrep" rows="5" placeholder="z. B. Zwiebel in Öl anbraten, Linsen und Brühe dazu, 20 Minuten köcheln">${esc(r.prep)}</textarea></label>
    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="ghost" data-r="x">Abbrechen</button><button class="pri" data-r="go">Nährwerte berechnen</button></div>
    <div id="rzRes"></div></div>`,'screen');
-  let res=null;
-  $('#dlg').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.r;if(a==='x')return closeDlg();
-    if(a==='go'){const rr={id:pre?.id,name:$('#rzName').value.trim().slice(0,120),servings:Math.max(1,Math.min(50,Math.round(num($('#rzSv').value)||1))),ing:$('#rzIng').value.trim().slice(0,4000),prep:$('#rzPrep').value.trim().slice(0,4000)};
-      if(!rr.ing){toast('Bitte die Zutaten eintragen');return}busy(b,'Claude rechnet …');
-      try{res={...rr,...(await analyzeRecipe(rr))};if(rr.name)res.name=rr.name;const it=res.item,k=it.per100.kcal*it.amount/100;
+  let res=null;const svIn=$('#rzSv');svIn.dataset.set=pre?'1':'';svIn.addEventListener('input',()=>svIn.dataset.set='1');
+  const showAtt=()=>{$('#rzAtt').innerHTML=att.names.map((n,i)=>`<span class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0 6px 6px 0">${esc(n)}<button type="button" class="ghost" data-rmatt="${i}" aria-label="Entfernen" style="border:0;padding:0 4px;min-height:0">✕</button></span>`).join('')};
+  const addFiles=async files=>{for(const fl of files){const nm=fl.name||'Foto';
+      if(/^image\//.test(fl.type)){att.images.push(await shrink(fl));att.names.push(nm);att.kinds=(att.kinds||[]).concat('i')}
+      else if(fl.type==='application/pdf'||/\.pdf$/i.test(nm)){if(!sample||!sample.docs){toast('PDFs gehen nur in der Handy-App. Mach hier bitte ein Foto oder einen Screenshot.');continue}if(fl.size>20e6){toast('Die PDF ist zu groß (max. 20 MB)');continue}att.docs.push(fl);att.names.push(nm);att.kinds=(att.kinds||[]).concat('d')}
+      else{const t=(await fl.text()).slice(0,8000);const ta=$('#rzIng');ta.value=(ta.value.trim()?ta.value.trim()+'\n\n':'')+t;toast('Text aus „'+nm+'“ eingefügt')}}showAtt()};
+  ['#rzCam','#rzFile'].forEach(q=>$(q).addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';await addFiles(fs)}));
+  $('#dlg').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.rmatt!=null){const i=+b.dataset.rmatt,k=(att.kinds||[])[i];const before=(att.kinds||[]).slice(0,i).filter(x=>x===k).length;if(k==='i')att.images.splice(before,1);else att.docs.splice(before,1);att.names.splice(i,1);att.kinds.splice(i,1);showAtt();return}
+    if(b.dataset.t){const t=b.dataset.t;types=types.includes(t)?types.filter(x=>x!==t):[...types,t];b.setAttribute('aria-pressed',types.includes(t));return}
+    if(b.dataset.t2&&res){const t=b.dataset.t2;res.types=res.types.includes(t)?res.types.filter(x=>x!==t):[...res.types,t];b.setAttribute('aria-pressed',res.types.includes(t));return}
+    const a=b.dataset.r;if(a==='x')return closeDlg();
+    if(a==='go'){const rr={id:pre?.id,types:[...types],name:$('#rzName').value.trim().slice(0,120),servings:Math.max(1,Math.min(50,Math.round(num($('#rzSv').value)||1))),svSet:!!$('#rzSv').dataset.set,ing:$('#rzIng').value.trim().slice(0,4000),prep:$('#rzPrep').value.trim().slice(0,4000)};
+      if(!rr.ing&&!att.images.length&&!att.docs.length){toast('Bitte Zutaten eintragen oder ein Bild bzw. eine Datei anhängen');return}busy(b,'Claude rechnet …');
+      try{res={...rr,...(await analyzeRecipe(rr,att))};if(!rr.ing&&res.ing)$('#rzIng').value=res.ing;if(!rr.prep&&res.prep)$('#rzPrep').value=res.prep;$('#rzSv').value=res.servings;if(rr.name)res.name=rr.name;const it=res.item,k=it.per100.kcal*it.amount/100;
         $('#rzRes').innerHTML=`<div class="calpv" style="margin-top:16px"><label>Name<input id="rzName2" value="${esc(res.name)}"></label>
+          <div style="margin-top:10px"><label style="margin:0">Passt zu</label>${typeChips(res.types,'data-t2')}</div>
           <p style="margin:10px 0 4px"><b>${res.servings===1?'1 Portion':res.servings+' Portionen'} à ${f(it.amount)} g</b> · fertig ${f(res.total)} g (roh ${f(res.raw)} g)</p>
           <p class="small" style="margin:0">Pro Portion: ${macroLine({...it})}</p>
           ${res.notes?`<p class="small mut" style="margin:8px 0 0">${esc(res.notes)}</p>`:''}
@@ -1130,18 +1154,18 @@ function recipeForm(pre){const r=pre||{name:'',servings:2,ing:'',prep:''};
           <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="pri" data-r="save">Rezept speichern</button></div></div>`;
         $('#rzRes').scrollIntoView({behavior:'smooth',block:'start'})}catch(err){toast('Claude konnte nicht rechnen: '+(err.message||err))}finally{unbusy(b)}return}
     if(a==='save'&&res){const nm=($('#rzName2').value.trim()||res.name).slice(0,120);
-      const x={id:res.id||'rz'+uidGen(),name:nm,servings:res.servings,ing:res.ing,prep:res.prep,total:res.total,raw:res.raw,notes:res.notes,item:{...res.item,name:nm},ts:Date.now()};
+      const x={id:res.id||'rz'+uidGen(),name:nm,types:MEALS.filter(t=>res.types.includes(t)),servings:res.servings,ing:res.ing,prep:res.prep,total:res.total,raw:res.raw,notes:res.notes,item:{...res.item,name:nm},ts:Date.now()};
       S.recipes=(S.recipes||[]).filter(y=>y.id!==x.id).concat(x);if(!(await put('recipes',x)))return;closeDlg();if(pre)closeDlg();openRecipes();toast('Rezept „'+nm+'“ gespeichert');renderQuick()}}}
 function recipeDlg(id){const r=(S.recipes||[]).find(y=>y.id===id);if(!r)return;const it=r.item;
   openDlg(`<h2 id="dlgT" style="margin-top:0">${esc(r.name)}</h2>
-   <p class="small mut" style="margin:0 0 8px">${r.servings===1?'1 Portion':r.servings+' Portionen'} à ${f(it.amount)} g · ${rateItems([it])?.l||''}</p>
+   <p class="small mut" style="margin:0 0 8px">${r.servings===1?'1 Portion':r.servings+' Portionen'} à ${f(it.amount)} g · ${rateItems([it])?.l||''} · passt zu ${rzTypes(r).length===MEALS.length?'jeder Mahlzeit':rzTypes(r).join(', ')}</p>
    <p class="small" style="margin:0">Pro Portion: ${macroLine(it)}</p>
    ${r.notes?`<p class="small mut">${esc(r.notes)}</p>`:''}
    <details style="margin-top:6px"><summary class="small">Zutaten (pro Portion)</summary><div class="small">${it.parts.map(c=>`<div class="row" style="justify-content:space-between"><span>${esc(c.name)}</span><span class="mut">${f(c.amount,c.amount<10?1:0)} ${c.unit}</span></div>`).join('')}</div></details>
    <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="ghost" data-r="del">Löschen</button><button class="ghost" data-r="edit">Bearbeiten</button><button class="pri" data-r="add">Eintragen</button></div>`);
   $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-r]');if(!b)return;const a=b.dataset.r;
     if(a==='add'){draft.push({...rzItem(r),confidence:1,alts:[],q:'',seen:''});closeAll();nav('erfassen');setTimeout(renderDraft,50);toast('Hinzugefügt, bitte Menge prüfen');return}
-    if(a==='edit')return recipeForm({id:r.id,name:r.name,servings:r.servings,ing:r.ing,prep:r.prep});
+    if(a==='edit')return recipeForm({id:r.id,name:r.name,servings:r.servings,ing:r.ing,prep:r.prep,types:r.types||[]});
     if(a==='del'){S.recipes=S.recipes.filter(y=>y.id!==r.id);await del('recipes',r.id);closeDlg();if($('#dlgT')?.textContent==='Rezepte')openRecipes();renderQuick();
       toast('Rezept gelöscht',async()=>{S.recipes.push(r);await put('recipes',r);renderQuick();if($('#dlgT')?.textContent==='Rezepte')openRecipes()})}}}
 let quickMap=new Map();
@@ -1156,8 +1180,9 @@ function renderQuick(){const q=$('#qSearch').value.trim().toLowerCase(),seen=new
   const top=all.filter(([,e])=>e.nt>0).slice(0,12),rest=all.filter(x=>!top.includes(x)).slice(0,Math.max(6,24-top.length));
   const nAll=seen.size+(S.recipes||[]).length;$('#qCount').textContent=nAll?nAll+(nAll===1?' Gericht':' Gerichte'):'';
   $('#quick').innerHTML=!all.length&&!rz.length?`<span class="mut small">${nAll?'Kein Treffer.':'Hier erscheinen Gerichte, die du schon einmal eingetragen hast, und deine Rezepte.'}</span>`:
-    (rz.length?`<div class="qh">Deine Rezepte</div><div class="chips">${rz.map(r=>`<button type="button" class="chip" data-k="rz:${esc(r.id)}">${ic('pot')} ${esc(r.name)} · ${f(r.item.amount)} g</button>`).join('')}</div>`:'')+
-    (top.length?`<div class="qh">Oft zum ${esc(type)}</div><div class="chips">${top.map(chip).join('')}</div>`:'')+
+    (()=>{const rc=r=>`<button type="button" class="chip" data-k="rz:${esc(r.id)}">${ic('pot')} ${esc(r.name)} · ${f(r.item.amount)} g</button>`,m=rz.filter(r=>rzTypes(r).includes(type)),o=rz.filter(r=>!m.includes(r));
+      return(m.length?`<div class="qh">Deine Rezepte ${esc(zumT(type))}</div><div class="chips">${m.map(rc).join('')}</div>`:'')+(o.length?`<div class="qh">${m.length?'Andere Rezepte':'Deine Rezepte'}</div><div class="chips">${o.map(rc).join('')}</div>`:'')})()+
+    (top.length?`<div class="qh">Oft ${esc(zumT(type))}</div><div class="chips">${top.map(chip).join('')}</div>`:'')+
     (rest.length?`${top.length||rz.length?'<div class="qh">Weitere</div>':''}<div class="chips">${rest.map(chip).join('')}</div>`:'');
   if(q)$('#qBox').open=true;
   quickMap=new Map([...seen].map(([k,e])=>[k,e.it]).concat((S.recipes||[]).map(r=>['rz:'+r.id,rzItem(r)])));
@@ -1429,7 +1454,7 @@ function parseJSON(t){t=String(t||'').trim().replace(/^```(?:json)?\s*/i,'').rep
   const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a>=0&&b>a){try{return JSON.parse(t.slice(a,b+1))}catch(e){}}throw new Error('Claude hat kein gültiges JSON geliefert. Bitte nochmal versuchen.')}
 function mkSample(){const c=cfg();if(!c.key||!window.Anthropic)return null;
   const client=new window.Anthropic({apiKey:c.key,dangerouslyAllowBrowser:true,maxRetries:2});
-  const ask=async(prompt,o={})=>{const content=[];for(const im of o.images||[])content.push({type:'image',source:{type:'base64',media_type:im.type&&/^image\/(jpeg|png|webp|gif)$/.test(im.type)?im.type:'image/jpeg',data:await b64(im)}});content.push({type:'text',text:prompt});
+  const ask=async(prompt,o={})=>{const content=[];for(const im of o.images||[])content.push({type:'image',source:{type:'base64',media_type:im.type&&/^image\/(jpeg|png|webp|gif)$/.test(im.type)?im.type:'image/jpeg',data:await b64(im)}});for(const d of o.docs||[])content.push({type:'document',source:{type:'base64',media_type:'application/pdf',data:await b64(d)}});content.push({type:'text',text:prompt});
     let r;try{r=await client.beta.messages.create({model:c.model||'claude-opus-5-5',max_tokens:16000,betas:['server-side-fallback-2026-07-01'],fallbacks:'default',output_config:{effort:o.modelTier==='complex'?'medium':'low'},messages:[{role:'user',content}]})}
     catch(e){const st=e&&e.status,msg=String(e&&e.message||e),err=new Error(st===401?(cfg().keyExp&&cfg().keyExp<=ymd(new Date())?'Dein API-Key ist abgelaufen. Erstelle unter console.anthropic.com einen neuen und trag ihn unter ⋮ › Einstellungen › Claude-Zugang ein.':'Der API-Key ist ungültig oder abgelaufen. Prüfe ihn unter ⋮ › Einstellungen › Claude-Zugang.'):st===429?'Gerade zu viele Anfragen.':/credit balance/i.test(msg)?'Auf deinem Anthropic-Konto ist kein Guthaben mehr. Lade es unter console.anthropic.com auf.':st===529||st===503?'Claude ist gerade überlastet. Bitte gleich nochmal versuchen.':!st?'Keine Verbindung. Bist du online?':msg);err.code=st===429?'rate_limited':'';throw err}
     trackCost(r);
@@ -1437,7 +1462,7 @@ function mkSample(){const c=cfg();if(!c.key||!window.Anthropic)return null;
     return(r.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('').trim()};
   const fn=async(prompt,o)=>({text:await ask(prompt,o)});
   fn.json=async(prompt,o)=>parseJSON(await ask(prompt+'\n\nGib ausschließlich das JSON-Objekt zurück, ohne Text davor oder danach und ohne Code-Block.',o));
-  fn.limits=async()=>({images:true});return fn}
+  fn.limits=async()=>({images:true});fn.docs=true;return fn}
 /* Guthaben-Schätzung: Preise pro 1 Mio. Tokens (Eingabe, Ausgabe) */
 const PRICE={'claude-opus-5-5':[4,20],'claude-sonnet-5-5':[2,10]};
 function trackCost(r){try{const u=r.usage||{},p=PRICE[r.model]||PRICE[cfg().model||'claude-opus-5-5']||[4,20];
