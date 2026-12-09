@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&display=swap">
 <style>
 .updbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));z-index:60;background:var(--ink);color:var(--bg);border-radius:8px;padding:8px 10px 8px 14px;display:flex;gap:10px;align-items:center;font-size:14px;box-shadow:var(--sh)}.updbar[hidden]{display:none}.updbar button{min-height:34px;padding:4px 12px;background:var(--g);border-color:var(--g);color:var(--og)}
-html{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}body{overscroll-behavior-y:none}.pwaNote{margin:4px 0 6px}.pwaNote button{margin-top:8px}
+html{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}body{overscroll-behavior-y:none}.pwaNote{margin:4px 0 6px}.pwaNote button{margin-top:8px}.obl{padding-left:22px;margin:10px 0}.obl li{margin:6px 0}
 
 /* VOICE: freundlich, hell, aufgeräumt, wie eine gute Gesundheits-App
    IDEA: ein Teller voller Karten: jede Mahlzeit und jedes Gericht ist eine ruhige Karte
@@ -1458,6 +1458,7 @@ function openMenu(){const on=nsOn(),lw=[...S.weights].sort((a,b)=>a.date<b.date?
   <button class="mi" data-h="gewicht">${ic('scale')}<span><b>Gewicht</b><small>${lw?'Zuletzt '+f(lw.kg,1)+' kg · '+fmtD(lw.date):'Noch nichts eingetragen'}</small></span><em>›</em></button>
   <button class="mi" data-h="rezepte">${ic('pot')}<span><b>Rezepte</b><small>${(S.recipes||[]).length?(S.recipes.length===1?'1 Rezept':S.recipes.length+' Rezepte'):'Eigene Rezepte anlegen'}</small></span><em>›</em></button>
   <button class="mi" data-h="archiv">${ic('doc')}<span><b>Wochenberichte</b><small>${nr?nr===1?'1 Bericht':nr+' Berichte':'Noch keine Berichte'}</small></span><em>›</em></button>
+  <button class="mi" data-h="teilen">${ic('share')}<span><b>App teilen</b><small>Link schicken, auf Wunsch fertig eingerichtet</small></span><em>›</em></button>
   <button class="mi" data-h="settings">${ic('gear')}<span><b>Einstellungen</b><small>Profil, Daten und mehr</small></span><em>›</em></button></div>
   <div class="mfoot"><button class="ghost thm" id="thmBtn" title="Tippen: hell/dunkel · lange drücken: wie System">${ic(isDark()?'moon':'sun')}<span>${thLabel()}</span></button><button class="ghost" data-h="x">Schließen</button></div>
   <p class="small mut" style="margin:6px 0 0">Hell/Dunkel: tippen wechselt, lange drücken stellt auf System.</p>`);
@@ -1468,7 +1469,7 @@ function openMenu(){const on=nsOn(),lw=[...S.weights].sort((a,b)=>a.date<b.date?
   tb.addEventListener('contextmenu',e=>{e.preventDefault();clearTimeout(lpT);if(!lpDone)sys()});
   tb.addEventListener('click',()=>{if(lpDone){lpDone=false;return}setTheme(isDark()?'light':'dark');openMenu()});
   $('#dlg').onclick=e=>{const b=e.target.closest('button[data-h]');if(!b)return;const v=b.dataset.h;
-    if(v==='ns')return confirmNight();if(v==='settings')return openSettings();if(v==='archiv')return openArchive();if(v==='rezepte')return openRecipes();if(v==='x')return closeAll();nav(v)}}
+    if(v==='ns')return confirmNight();if(v==='settings')return openSettings();if(v==='archiv')return openArchive();if(v==='rezepte')return openRecipes();if(v==='teilen')return openShare();if(v==='x')return closeAll();nav(v)}}
 $('#menuBtn').onclick=openMenu;
 /* vor 4:30 Uhr gehört die Uhrzeit noch zum Vortag (Kalender: gestern) */
 const nsEarly=()=>{const n=new Date();return n.getHours()+n.getMinutes()/60<DAY_H};
@@ -1620,8 +1621,8 @@ const creditLeft=(c=cfg())=>c.credit>0?c.credit-(c.spent||0):null;
 const fUsd=v=>Math.max(0,v).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' $';
 function aiReady(){sample=mkSample();canImg=!!sample;renderAI();rerender()}
 function openKeyDlg(){const c=cfg();openDlg(`<h2 id="dlgT" style="margin-top:0">Claude-Zugang</h2>
-  <p class="small mut">Für die Erkennung von Essen, Fotos und für Berichte nutzt die App deinen eigenen Anthropic-API-Key. Er bleibt nur auf diesem Gerät gespeichert und ist nicht in Sicherungen enthalten. Einen Key bekommst du unter <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.</p>
-  <label>API-Key<input id="kKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…" value="${esc(c.key||'')}"></label>
+  <p class="small mut">Für die Erkennung von Essen, Fotos und für Berichte nutzt die App deinen eigenen Anthropic-API-Key. Er bleibt nur auf diesem Gerät gespeichert und ist nicht in Sicherungen enthalten. Einen Key bekommst du unter <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. Einen Einrichtungs-Link kannst du hier auch einfügen.</p>
+  <label>API-Key<input id="kKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-… oder Einrichtungs-Link" value="${esc(c.key||'')}"></label>
   <label style="margin-top:12px">Modell<select id="kModel">${Object.entries(MODELS).map(([k,v])=>`<option value="${k}"${k===(c.model||'claude-opus-5-5')?' selected':''}>${v}</option>`).join('')}</select></label>
   <label style="margin-top:12px">Key läuft ab am (optional, Erinnerung 7 Tage vorher)<input id="kExp" type="date" value="${esc(c.keyExp||'')}"></label>
   <label style="margin-top:12px">Aktuelles Guthaben in $ <small class="mut">(Stand aus console.anthropic.com › Billing eintragen, für die Erinnerung unter 1 $)</small><input id="kCredit" inputmode="decimal" placeholder="z. B. 3,53" value="${creditLeft(c)!=null?String(Math.max(0,Math.round(creditLeft(c)*100)/100)).replace('.',','):''}"></label>
@@ -1631,7 +1632,7 @@ function openKeyDlg(){const c=cfg();openDlg(`<h2 id="dlgT" style="margin-top:0">
   $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-k]');if(!b)return;const k=b.dataset.k;
     if(k==='x')return closeDlg();
     if(k==='rm'){const n=cfg();delete n.key;setCfg(n);closeDlg();aiReady();toast('API-Key entfernt');return}
-    const key=$('#kKey').value.trim();if(!/^sk-ant-/.test(key)){$('#kMsg').textContent='Der Key beginnt mit „sk-ant-“.';return}
+    const ps=parseSetup($('#kKey').value),key=ps&&ps.k||'';if(!key){$('#kMsg').textContent='Der Key beginnt mit „sk-ant-“.';return}if(ps.g&&!cfg().gClient)setCfg({...cfg(),gClient:ps.g,gOk:false,gFolder:''});
     const cr=num($('#kCredit').value),old=cfg();setCfg({...old,key,model:$('#kModel').value,keyExp:$('#kExp').value||'',...(Math.abs(cr-(creditLeft(old)??0))>=.005||(cr&&creditLeft(old)==null)?{credit:cr||0,spent:0}:{})});const s1=mkSample();b.disabled=true;$('#kMsg').innerHTML='<span class="spin"></span>Verbindung wird getestet …';
     try{await s1('Antworte nur mit dem Wort OK.');closeDlg();aiReady();toast('Claude ist eingerichtet')}
     catch(err){$('#kMsg').textContent=err.message||String(err);b.disabled=false;aiReady()}}}
@@ -1659,14 +1660,14 @@ async function backup(){const txt=JSON.stringify(S),name='ernaehrungstagebuch-'+
   try{await navigator.clipboard.writeText(txt);done();toast('Sicherung in die Zwischenablage kopiert')}catch(e){toast('Sicherung fehlgeschlagen')}}
 function pwaNote(){const c=cfg(),days=c.lastBackup?Math.floor((Date.now()-c.lastBackup)/864e5):null;
   if(stEst&&stEst.p>=.8)return`<div class="warnbox pwaNote">Der Speicher auf dem Gerät ist zu ${f(stEst.p*100)} % belegt. Speichere eine Sicherung und gib auf dem Handy Platz frei, damit neue Einträge sicher gespeichert werden.<br><button data-pwa="backup">Sicherung speichern</button></div>`;
-  if(!S.meals.length&&!S.weights.length)return`<div class="note pwaNote"><b>Willkommen in der App.</b> Hast du schon Einträge aus der alten Version? Dann übernimm sie mit einem Tipp.<br><button data-pwa="import">Daten übernehmen</button></div>`;
   if(!c.key)return`<div class="warnbox pwaNote">Für die Erkennung von Essen und Fotos braucht die App deinen Anthropic-API-Key.<br><button data-pwa="key">Claude-Zugang einrichten</button></div>`;
   if(c.keyExp){const d=Math.round((pd(c.keyExp)-pd(ymd(new Date())))/864e5);if(d<=7)return`<div class="warnbox pwaNote">${d<0?'Dein API-Key ist seit '+fmtD(c.keyExp)+' abgelaufen.':d===0?'Dein API-Key läuft heute ab.':d===1?'Dein API-Key läuft morgen ab.':'Dein API-Key läuft in '+d+' Tagen ab ('+fmtD(c.keyExp)+').'} Erstelle unter <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> einen neuen Key und trag ihn hier ein.<br><button data-pwa="key">Neuen Key eintragen</button></div>`}
   const left=creditLeft(c);if(left!=null&&left<1)return`<div class="warnbox pwaNote">Dein Claude-Guthaben ist fast aufgebraucht (geschätzt noch ${fUsd(left)}). Lade es unter <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener">console.anthropic.com</a> auf und trag den neuen Betrag hier ein.<br><button data-pwa="key">Guthaben eintragen</button></div>`;
+  if(c.onb&&!isApp()&&!(c.instNo&&Date.now()-c.instNo<30*864e5))return`<div class="note pwaNote">Installiere die App auf deinem Startbildschirm, dann öffnet sie sich wie jede andere App.<br><button data-pwa="install">Installieren</button> <button class="ghost" data-pwa="instno">Nicht jetzt</button></div>`;
   const gl=c.gOk&&c.gLast?Math.floor((Date.now()-c.gLast)/864e5):null;if(gl!=null&&gl<7)return'';
   if(S.meals.length>=3&&(days==null||days>=7))return`<div class="warnbox pwaNote">${days==null?'Du hast noch keine Sicherung gespeichert.':'Deine letzte Sicherung ist '+days+' Tage alt.'} Deine Daten liegen nur auf diesem Handy.<br><button data-pwa="backup">Sicherung speichern</button></div>`;
   return''}
-$('#localWarn').addEventListener('click',e=>{const b=e.target.closest('[data-pwa]');if(!b)return;const a=b.dataset.pwa;if(a==='import')openImport();if(a==='key')openKeyDlg();if(a==='backup')backup()});
+$('#localWarn').addEventListener('click',e=>{const b=e.target.closest('[data-pwa]');if(!b)return;const a=b.dataset.pwa;if(a==='import')openImport();if(a==='install')doInstall();if(a==='instno'){setCfg({...cfg(),instNo:Date.now()});rerender()}if(a==='key')openKeyDlg();if(a==='backup')backup()});
 /* Interne Sicherungen: einmal pro Tag, die letzten 4 bleiben (IndexedDB, getrennt vom normalen Speicher) */
 const SNAP_KEEP=4;
 const idb=()=>new Promise((r,j)=>{const q=indexedDB.open('ernaehrungstagebuch-sicherungen',1);q.onupgradeneeded=()=>q.result.createObjectStore('snaps',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});
@@ -1782,6 +1783,99 @@ async function draftRestore(){let st=null;try{const d=await dOpen(),t=d.transact
 function swReady(){if(hasDraft()||!$('#ovl').hidden){draftSave();$('#updBar').hidden=false}else location.reload()}
 document.body.insertAdjacentHTML('beforeend','<div id="updBar" class="updbar" hidden>Neue Version verfügbar <button type="button" id="updGo">Jetzt laden</button></div>');
 $('#updGo').onclick=async()=>{await draftSave();location.reload()};window.swReady=swReady;
+/* ---------- Teilen, Einrichtungs-Link, Installieren, Einstieg für neue Nutzer ---------- */
+IC.share='<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/>';
+const APP_URL=location.origin+location.pathname;
+const isApp=()=>matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let instEv=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e});
+addEventListener('appinstalled',()=>{instEv=null;try{if(loaded)rerender()}catch(e){}});
+/* Einrichtungs-Link: …/#einrichten=<Daten>. Bringt API-Key, Modell und Google-Client-ID mit. */
+const b64u=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64u=s=>decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/'))));
+function parseSetup(t){t=String(t||'').trim();if(/^sk-ant-/.test(t))return{k:t};const m=t.match(/einrichten=([A-Za-z0-9_-]+)/);if(!m)return null;
+  try{const o=JSON.parse(unb64u(m[1]));if(!o||typeof o!=='object')return null;const r={};
+    if(typeof o.k==='string'&&/^sk-ant-[\w-]+$/.test(o.k))r.k=o.k;if(typeof o.m==='string'&&MODELS[o.m])r.m=o.m;if(typeof o.g==='string'&&/^[\w.-]+\.apps\.googleusercontent\.com$/.test(o.g))r.g=o.g;
+    return r.k||r.g?r:null}catch(e){return null}}
+function applySetup(o){const c=cfg(),n={...c};if(o.k&&o.k!==c.key){n.key=o.k;delete n.keyExp;delete n.credit;delete n.spent}if(o.m)n.model=o.m;if(o.g&&!c.gClient){n.gClient=o.g;n.gOk=false;n.gFolder=''}setCfg(n)}
+let setupConflict=null,setupDone=false;
+(function(){const h=location.hash;if(!/einrichten=/.test(h))return;const o=parseSetup(h);history.replaceState(null,'',location.pathname+'#tagebuch');if(!o)return;
+  const c=cfg();if(o.k&&c.key&&c.key!==o.k){setupConflict=o;return}applySetup(o);setupDone=true})();
+function confirmSetup(o){openDlg(`<h2 id="dlgT" style="margin-top:0">Anderen Claude-Zugang übernehmen?</h2>
+  <p>Dieser Einrichtungs-Link enthält einen anderen API-Key als den, der hier gespeichert ist. Wenn du ihn übernimmst, wird dein jetziger Key auf diesem Gerät ersetzt. Deine Einträge bleiben, wie sie sind.</p>
+  <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="ghost" data-cs="x">Nein, behalten</button><button data-cs="ok">Übernehmen</button></div>`);
+  $('#dlg').onclick=e=>{const b=e.target.closest('button[data-cs]');if(!b)return;closeDlg();if(b.dataset.cs==='ok'){applySetup(o);aiReady();toast('Claude-Zugang übernommen')}}}
+/* App teilen */
+const shareMsg=setup=>setup?'Hier ist dein Ernährungstagebuch. Öffne den Link auf deinem Handy in Chrome (iPhone: Safari) und folge den Schritten. Claude ist schon eingerichtet.':'Hier ist das Ernährungstagebuch mit Claude-Erkennung. Öffne den Link auf deinem Handy in Chrome (iPhone: Safari) und folge den Schritten. Für die Erkennung brauchst du einen eigenen Anthropic-API-Key, die App erklärt dir, wie das geht.';
+async function shareOut(url,setup){const text=shareMsg(setup);
+  try{if(navigator.share){await navigator.share({title:'Ernährungstagebuch',text,url});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(text+'\n'+url);toast('Link kopiert. Füge ihn in eine Nachricht ein.')}catch(e){toast('Kopieren ging nicht.')}}
+function openShare(){const c=cfg();openDlg(`<h2 id="dlgT" style="margin-top:0">App teilen</h2>
+  <p>Wer den Link öffnet, bekommt seine eigene, leere App. Deine Einträge, dein Profil und deine Sicherungen werden nie geteilt.</p>
+  <div class="row" style="gap:8px;flex-wrap:wrap"><button data-sh="plain">Link teilen</button></div>
+  <h3 style="margin:22px 0 4px">Fertig eingerichtet weitergeben</h3>
+  <p class="small mut" style="margin:0 0 10px">Für jemanden, der nichts selbst einrichten soll: Der Link bringt einen API-Key${c.gClient?' und die Google-Drive-Sicherung':''} gleich mit. Lege dafür unter <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com › API Keys</a> einen eigenen Key für diese Person an. So siehst du ihre Kosten getrennt und kannst den Key jederzeit sperren, ohne dass deine App betroffen ist.</p>
+  <label>API-Key für diese Person<input id="shKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…"></label>
+  ${c.gClient?`<label class="row" style="gap:8px;margin-top:10px;font-weight:400"><input type="checkbox" id="shG" checked style="width:auto;min-height:0">Google-Drive-Sicherung mitgeben</label><p class="small mut" style="margin:4px 0 0">Die Sicherung landet in ihrem eigenen Google Drive, du siehst sie nicht. Trag vorher ihre Google-Adresse in der Google Cloud Console unter Google Auth Platform › Zielgruppe › Testnutzer ein, sonst lässt Google die Anmeldung nicht zu.</p>`:''}
+  <p class="small" style="margin:10px 0 0">Der Link enthält den Key. Schick ihn nur direkt an diese Person und lösch die Nachricht, wenn alles eingerichtet ist.</p>
+  <p id="shMsg" class="small" style="min-height:1.5em;margin:8px 0 0"></p>
+  <div class="row" style="justify-content:flex-end;gap:8px;margin-top:6px"><button class="ghost" data-sh="x">Schließen</button><button data-sh="setup">Einrichtungs-Link teilen</button></div>`,'full');
+  $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-sh]');if(!b)return;const a=b.dataset.sh;if(a==='x')return closeDlg();
+    if(a==='plain')return shareOut(APP_URL,false);
+    const k=$('#shKey').value.trim();if(!/^sk-ant-[\w-]+$/.test(k)){$('#shMsg').textContent='Füge einen API-Key ein. Er beginnt mit „sk-ant-“.';return}
+    if(k===c.key){$('#shMsg').textContent='Das ist dein eigener Key. Lege für diese Person besser einen eigenen an, dann kannst du ihn getrennt sperren und siehst ihre Kosten.';if(!b.dataset.again){b.dataset.again=1;b.textContent='Trotzdem teilen';return}}
+    const o={v:1,k,m:c.model||'claude-opus-5-5'};if(c.gClient&&$('#shG')&&$('#shG').checked)o.g=c.gClient;
+    $('#shMsg').textContent='';shareOut(APP_URL+'#einrichten='+b64u(JSON.stringify(o)),true)}}
+/* Installieren */
+const instSteps=()=>isIOS?'<ol class="obl"><li>Öffne die Seite in <b>Safari</b>.</li><li>Tippe auf <b>Teilen</b> (das Quadrat mit dem Pfeil nach oben).</li><li>Wähle <b>Zum Home-Bildschirm</b> und tippe auf <b>Hinzufügen</b>.</li></ol>'
+  :'<ol class="obl"><li>Öffne die Seite in <b>Chrome</b>.</li><li>Tippe oben rechts auf <b>⋮</b>.</li><li>Wähle <b>App installieren</b> oder <b>Zum Startbildschirm hinzufügen</b> und bestätige.</li></ol>';
+async function doInstall(){if(instEv){const e=instEv;instEv=null;try{await e.prompt();const r=await e.userChoice;if(r&&r.outcome==='accepted')toast('Die App wird installiert. Du findest sie gleich auf dem Startbildschirm.')}catch(err){}return}
+  openDlg(`<h2 id="dlgT" style="margin-top:0">App installieren</h2><p>So kommt die App mit eigenem Symbol auf deinen Startbildschirm:</p>${instSteps()}<div class="row" style="justify-content:flex-end;margin-top:12px"><button data-ix="x">Verstanden</button></div>`);
+  $('#dlg').onclick=e=>{if(e.target.closest('button[data-ix]'))closeDlg()}}
+/* Einstieg für neue Nutzer: Willkommen, Claude, Google Drive, Installieren. Danach das Profil. */
+const onbSteps=()=>{const c=cfg();return['hallo',...(isIOS&&!isApp()?['inst']:[]),...(c.key?[]:['key']),...(c.gClient&&!c.gOk?['drive']:[]),...(!isIOS&&!isApp()?['inst']:[])]};
+function onbFinish(){const n=cfg();n.onb=1;delete n.onbStep;setCfg(n);closeAll();aiReady();rerender();setTimeout(()=>toast(S.profile?'Fertig eingerichtet':'Jetzt noch kurz deine Angaben, dann kann es losgehen'),300)}
+let onbL=null;
+function openOnb(step){const L=onbL||(onbL=onbSteps());let i=Math.max(0,L.indexOf(step||'hallo'));const s=L[i],last=i===L.length-1,c=cfg();
+  const next=()=>last?onbFinish():openOnb(L[i+1]);
+  const head=`<p class="small mut" style="margin:0 0 6px">Schritt ${i+1} von ${L.length}</p>`;
+  const foot=(btns)=>`<p id="oMsg" class="small" style="min-height:1.5em;margin:10px 0 0"></p><div class="row" style="justify-content:flex-end;gap:8px;margin-top:8px;flex-wrap:wrap">${btns}</div>`;
+  let h='';
+  if(s==='hallo')h=`${head}<h2 id="dlgT" style="margin-top:0">Willkommen</h2>
+    <p>Mit dieser App schreibst du auf, was du isst und trinkst. Du tippst es einfach ein oder machst ein Foto. Claude erkennt das Essen und rechnet Kalorien und Nährstoffe aus.</p>
+    <ul class="obl"><li>Deine Einträge bleiben nur auf deinem Handy. Niemand sonst sieht sie.</li>${c.key?'<li>Claude ist schon für dich eingerichtet.</li>':'<li>Für die Erkennung braucht die App einen API-Key von Anthropic. Das richten wir gleich zusammen ein.</li>'}<li>Die App ist kein Medizinprodukt und ersetzt keine ärztliche Beratung.</li></ul>
+    ${foot(`<button data-o="go">Los geht's</button><button class="ghost" data-o="imp">Ich habe schon eine Sicherung</button>`)}`;
+  if(s==='key')h=`${head}<h2 id="dlgT" style="margin-top:0">Claude einrichten</h2>
+    <p>Hast du einen Einrichtungs-Link bekommen? Dann kopiere ihn und füge ihn unten ein. Sonst so:</p>
+    <ol class="obl"><li>Öffne <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> und melde dich an oder lege ein Konto an.</li><li>Unter <b>Billing</b> eine Zahlungsart hinterlegen und Guthaben kaufen. Die Nutzung kostet je nach Menge einige Dollar im Monat.</li><li>Unter <b>API Keys</b> auf <b>Create Key</b> tippen und den Key kopieren. Er beginnt mit „sk-ant-“.</li></ol>
+    <label>API-Key oder Einrichtungs-Link<input id="oKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-… oder Link"></label>
+    <p class="small mut" style="margin:6px 0 0">Der Key bleibt nur auf diesem Handy. Gib ihn niemandem weiter.</p>
+    ${foot(`<button class="ghost" data-o="skip">Später</button><button data-o="key">Speichern und testen</button>`)}`;
+  if(s==='drive')h=`${head}<h2 id="dlgT" style="margin-top:0">Sicherung in Google Drive</h2>
+    <p>Damit nichts verloren geht, speichert die App einmal am Tag eine Sicherung in dein Google Drive. Tippe auf „Mit Google verbinden“ und melde dich mit deinem Google-Konto an. Die App sieht nur ihre eigenen Sicherungen, sonst nichts aus deinem Drive.</p>
+    ${foot(`<button class="ghost" data-o="skip">Überspringen</button><button data-o="drive">Mit Google verbinden</button>`)}`;
+  if(s==='inst')h=`${head}<h2 id="dlgT" style="margin-top:0">App auf den Startbildschirm</h2>
+    <p>Damit du die App wie jede andere öffnen kannst, mit eigenem Symbol und im Vollbild:</p>
+    ${instEv?'':instSteps()}${isIOS?'<p class="small">Wichtig auf dem iPhone: Mach danach in der App vom Home-Bildschirm weiter. Sie hat einen eigenen Speicher, getrennt von Safari. Einen Einrichtungs-Link fügst du dort beim Schritt „Claude einrichten“ ein.</p>':''}
+    ${foot(`<button class="ghost" data-o="skip">${last?'Fertig':'Weiter'}</button>${instEv?'<button data-o="inst">Jetzt installieren</button>':''}`)}`;
+  openDlg(h,'full');
+  $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-o]');if(!b)return;const a=b.dataset.o;
+    if(a==='go'||a==='skip')return next();
+    if(a==='imp'){const n=cfg();n.onb=1;setCfg(n);closeAll();return openImport()}
+    if(a==='inst'){await doInstall();b.remove();$('#oMsg').textContent='Wenn die App installiert ist, kannst du sie vom Startbildschirm öffnen.';return}
+    if(a==='drive'){const n=cfg();n.onbStep=L[i+1]||'done';setCfg(n);$('#oMsg').innerHTML='<span class="spin"></span>Weiter zu Google …';try{await gdToken('consent',true)}catch(err){$('#oMsg').textContent=err.message||String(err)}return}
+    if(a==='key'){const o=parseSetup($('#oKey').value);if(!o||!o.k){$('#oMsg').textContent='Das ist kein gültiger Key oder Einrichtungs-Link. Ein Key beginnt mit „sk-ant-“.';return}
+      applySetup(o);b.disabled=true;$('#oMsg').innerHTML='<span class="spin"></span>Verbindung wird getestet …';
+      try{await mkSample()('Antworte nur mit dem Wort OK.');aiReady();toast('Claude ist eingerichtet');const nx=L[i+1];nx?openOnb(nx):onbFinish()}
+      catch(err){$('#oMsg').textContent=err.message||String(err);b.disabled=false}}}}
+function onbStart(){const c=cfg();
+  if(setupConflict){const o=setupConflict;setupConflict=null;setTimeout(()=>confirmSetup(o),400);return}
+  if(c.onb){if(setupDone)toast('Claude-Zugang eingerichtet');return}
+  if(S.profile||S.meals.length){setCfg({...c,onb:1});if(setupDone)toast('Claude-Zugang eingerichtet');return}
+  if(c.onbStep==='done'){onbFinish();return}
+  if(gdAfter==='err')return;
+  setTimeout(()=>openOnb(c.onbStep||'hallo'),350)}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 resetForm();
 (async()=>{
@@ -1790,7 +1884,7 @@ resetForm();
   try{await consolidate()}catch(e){}
   try{await freezeTargets()}catch(e){}
   loaded=true;anchor=pd(ldToday());resetForm();route();
-  sample=mkSample();canImg=!!sample;snapshot();gdStart();stUpdate();draftRestore();document.addEventListener('visibilitychange',()=>{if(document.hidden)snapshot();else stUpdate()});
+  sample=mkSample();canImg=!!sample;snapshot();gdStart();stUpdate();draftRestore();onbStart();document.addEventListener('visibilitychange',()=>{if(document.hidden)snapshot();else stUpdate()});
   renderAI();if(!$('#v-heute').hidden)renderReport();
   setTimeout(nsCheck,800);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)freezeTargets().catch(()=>{})});
