@@ -138,6 +138,14 @@ label>input,label>select,label>textarea{margin-top:5px;font-weight:400;color:var
 .big{font-size:clamp(32px,5vw,42px);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
 .big small{font-size:17px;font-weight:600;color:var(--mut)}
 .bars{display:grid;gap:12px;margin-top:16px}
+.gmsg{background:var(--soft);border-radius:8px;padding:10px 12px;margin:10px 0 6px;font-size:15px}.gmsg p{margin:0}.gmsg p+p{margin-top:6px}
+.gitem{padding:12px 0;border-bottom:1px solid var(--line)}.gitem:last-of-type{border-bottom:0;padding-bottom:2px}
+.gwhy{font-size:13px;color:var(--mut);margin-top:4px}
+.gsubs{margin:8px 0 0 12px;padding-left:10px;border-left:2px solid var(--line);display:grid;gap:6px}
+.gsub{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:13px}.gsub span:last-child{color:var(--mut);font-variant-numeric:tabular-nums}
+.gsub i{grid-column:1/-1;height:5px;background:var(--soft);border-radius:3px;overflow:hidden;position:relative}.gsub i b{position:absolute;left:0;top:0;bottom:0;background:var(--g);border-radius:3px}
+.gsub i b.over,.gsub i b.mid{background:var(--a)}.gsub i b.heavy,.gsub i b.low{background:var(--r)}.gsub i b.ref{background:light-dark(#9fb5aa,#5d7266)}
+.gsrc{font-size:13px;line-height:1.45}
 .br .t{display:flex;justify-content:space-between;gap:8px;font-size:15px}
 .br .t b{font-weight:600}.br .t span{color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
 .bar{height:10px;background:var(--soft);border-radius:6px;position:relative;margin-top:5px;overflow:hidden}
@@ -277,6 +285,7 @@ footer{color:var(--mut);font-size:13px;padding:10px 0 30px}
     <div class="card"><div class="gauge"><svg id="gauge" viewBox="0 0 240 132" role="img" aria-label="Tacho Ernährungsqualität"></svg><div class="score" id="score">–</div><div class="verdict" id="verdict"></div></div><p class="small mut" id="scoreNote" style="margin-bottom:0;text-align:center"></p></div>
     <div class="card" id="energy"></div>
   </div>
+  <div class="card" id="goalCard"></div>
   <div class="card" id="waterSum"></div>
   <div class="card"><h2>Auf einen Blick</h2><div class="pills" id="glance"></div>
     <details style="margin-top:12px"><summary>Alle Nährwerte mit Richtwerten</summary><div class="scroll"><table class="tbl" id="ntab"></table></div>
@@ -577,8 +586,40 @@ function renderHeute(){
     $('#kcalChart').innerHTML=`<div class="card"><h2>Kalorien pro Tag</h2><div class="cols" style="grid-template-columns:repeat(${L},minmax(0,1fr))">${vals.map((v,i)=>{const[c]=v==null?['none']:status(N('kcal'),v,T.kcal,days[i]===today);return`<div class="${c}" style="height:${v==null?2:(v/mx*100).toFixed(1)}%" title="${esc(days[i])}: ${v==null?'keine Einträge':f(v)+' kcal'}"></div>`}).join('')}<div class="tline" style="bottom:${(T.kcal/mx*100).toFixed(1)}%"><span>Ziel ${f(T.kcal)}</span></div></div><div class="clabels" style="grid-template-columns:repeat(${L},minmax(0,1fr))">${r.map((d,i)=>`<span>${per==='woche'?DN[d.getDay()].slice(0,2):(narrow&&i%3&&i!==L-1?'':d.getDate())}</span>`).join('')}</div></div>`;
   }else $('#kcalChart').innerHTML='';
   $('#assess').hidden=true;
+  renderGoal(logged,avg,T,running,n,multi);
   renderAlts(days);renderWaterSum(days);renderReport();renderIntake(days);
 }
+/* ---------- Für dein Ziel ---------- */
+const GOALSETS={
+  abnehmen:[{k:'kcal',w:'Ein leichtes Defizit lässt dich abnehmen',sub:['fat']},{k:'protein',w:'Sättigt und schützt deine Muskeln beim Abnehmen',src:1},{k:'fiber',w:'Macht lange satt bei wenig Kalorien',src:1},{k:'sugar',w:'Wenig Zucker hält den Blutzucker ruhig',src:1}],
+  muskel:[{k:'protein',w:'Baustoff für neue Muskeln',src:1},{k:'kcal',w:'Ein kleiner Überschuss liefert Energie zum Aufbauen'},{k:'carbs',w:'Treibstoff fürs Training',sub:['fiber','sugar']},{m:['magnesium','zinc','vitd'],n:'Mineralstoffe fürs Training',w:'Magnesium, Zink und Vitamin D unterstützen Muskeln und Erholung'}],
+  zunehmen:[{k:'kcal',w:'Für die Zunahme brauchst du einen Überschuss',sub:['carbs']},{k:'protein',w:'Damit die Zunahme vor allem Muskeln wird',src:1},{k:'fat',w:'Gesunde Fette liefern viel Energie auf kleinem Raum',sub:['satfat']}],
+  halten:[{k:'kcal',w:'Im Gleichgewicht bleibt dein Gewicht stabil',sub:['carbs','fat']},{k:'protein',w:'Hält Muskeln und macht satt',src:1},{k:'fiber',w:'Gut für Verdauung und Sättigung',src:1},{m:MICRO,n:'Vitamine & Mineralstoffe',w:'Breit gedeckt, wenn du abwechslungsreich isst'}]};
+const IDEAS={protein:'Zum Beispiel 250 g Magerquark (ca. 30 g), 150 g Hähnchenbrust (ca. 35 g) oder 200 g Linsen gekocht (ca. 18 g)',fiber:'Zum Beispiel Haferflocken, Vollkornbrot, Hülsenfrüchte, Beeren oder eine Portion Gemüse',kcal:'Zum Beispiel eine Schüssel Haferflocken mit Milch, Banane und Nüssen (ca. 600 kcal)',carbs:'Zum Beispiel Reis, Kartoffeln, Vollkornnudeln oder Obst vor dem Training'};
+function goalSources(days,k){const m=new Map();days.forEach(d=>dayMeals(d).forEach(ml=>(ml.items||[]).forEach(it=>{const v=iv(it,k);if(v>0){const nm=it.name;m.set(nm,(m.get(nm)||0)+v)}})));
+  const tot=[...m.values()].reduce((a,b)=>a+b,0)||1;return[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([nm,v])=>({nm,v:v/days.length,p:v/tot}))}
+function renderGoal(logged,avg,T,running,n,multi){const box=$('#goalCard'),g=S.profile?.goal||'halten',set=GOALSETS[g]||GOALSETS.halten,N=k=>NUT.find(x=>x.k===k);
+  if(!n){box.innerHTML=`<h2>Für dein Ziel</h2><p class="mut" style="margin:0">${esc(GOALS[g]||'')}: Sobald du etwas einträgst, siehst du hier, wovon du mehr oder weniger brauchst.</p>`;return}
+  /* kurze Einschätzung: größte Lücke und größtes Zuviel */
+  const msgs=[],lack=[],over=[];
+  set.forEach(G=>{if(!G.k)return;const x=N(G.k),r=avg[G.k]/T[G.k];
+    if(x.t==='min'||G.k==='kcal'&&g!=='abnehmen'&&!running||G.k==='carbs'&&g==='muskel'){if(r<.85)lack.push({G,x,r,miss:T[G.k]-avg[G.k]})}
+    if(x.t==='max'||G.k==='kcal'&&g==='abnehmen'){if(r>1.05)over.push({G,x,r})}});
+  over.sort((a,b)=>(b.G.k==='kcal')-(a.G.k==='kcal')||b.r-a.r);
+  lack.slice(0,2).forEach(l=>{msgs.push(`${running?'Bis zum Tagesziel fehlen dir noch':multi?'Im Schnitt fehlen dir pro Tag':'Dir haben'} <b>${f(l.miss)} ${l.x.u} ${l.x.n.replace('davon ','')}</b>${!running&&!multi?' gefehlt':''}. ${IDEAS[l.G.k]?esc(IDEAS[l.G.k])+'.':''}`)});
+  if(over[0]){const o=over[0];msgs.push(`${o.x.n.replace('davon ','')} liegt ${running?'schon ':''}bei <b>${f(o.r*100)} %</b> deines Richtwerts${o.G.k==='kcal'?', für dein Ziel lieber etwas darunter bleiben':''}.`)}
+  if(!msgs.length)msgs.push(running?'Bis jetzt passt alles zu deinem Ziel. Weiter so!':'Das passt gut zu deinem Ziel. Weiter so!');
+  const mini=(nm,v,t,u,c)=>`<div class="gsub"><span>${esc(nm)}</span><span>${f(v,v<10?1:0)}${t?' / '+f(t,t<10?1:0):''} ${u}</span><i><b class="${c}" style="width:${t?(Math.min(v/t,1.3)/1.3*100).toFixed(1):0}%"></b></i></div>`;
+  const rows=set.map(G=>{let head,subs='';
+    if(G.m){const cov=G.m.reduce((s,k)=>s+cl(avg[k]/T[k]),0)/G.m.length,c=running?'ref':cov>=.9?'ok':cov>=.6?'mid':'low';
+      head=`<div class="br"><div class="t"><b>${esc(G.n)}</b><span>${f(cov*100)} % gedeckt</span></div><div class="bar"><i class="${c}" style="width:${(cov/1.3*100).toFixed(1)}%"></i><u></u></div></div>`;
+      subs=G.m.map(k=>{const x=N(k),[c2]=status(x,avg[k],T[k],running);return mini(x.n,avg[k],T[k],x.u,c2)}).join('')}
+    else{const x=N(G.k);head=barRow({...x,n:x.n.replace('davon ','')},avg[G.k],T[G.k],running);
+      if(G.sub)subs=G.sub.map(k=>{const y=N(k),[c2]=status(y,avg[k],T[k],running);return mini(y.n.replace('davon ',''),avg[k],T[k],y.u,c2)}).join('');
+      if(G.src){const L=goalSources(logged,G.k);if(L.length)subs+=`<div class="gsrc"><span class="mut">${G.k==='sugar'?'Steckt vor allem in':'Kommt vor allem aus'}:</span> ${L.map(q=>`${esc(q.nm)} <b>${f(q.v,q.v<10?1:0)} ${x.u}</b>`).join(' · ')}</div>`}}
+    return`<div class="gitem">${head}<div class="gwhy">${esc(G.w)}</div>${subs?`<div class="gsubs">${subs}</div>`:''}</div>`}).join('');
+  box.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h2 style="margin:0">Für dein Ziel</h2><small class="mut" style="white-space:nowrap">${esc((GOALS[g]||'').replace(/ \(.*\)/,''))}</small></div>
+   <div class="gmsg">${msgs.map(m=>`<p>${m}</p>`).join('')}</div>${rows}${multi?'<p class="small mut" style="margin:8px 0 0">Werte als Durchschnitt pro protokolliertem Tag.</p>':''}`}
 const tipKey=it=>(it.name+'|'+(it.brand||'')).toLowerCase().replace(/[^a-z0-9äöüß|]+/g,'-').slice(0,80);
 let tipBusy=false,tipFail=0;const tipTried=new Set();
 function renderAlts(days){const seen=new Map();
