@@ -1053,6 +1053,8 @@ function perIssue(o,name){if(!o)return'';const ri=realIssue(o,name);if(ri)return
   const calc=4*(+o.protein||0)+9*(+o.fat||0)+4*(+o.carbs||0)+2*(+o.fiber||0)+7*(+o.alcohol||0),k=+o.kcal||0;if(Math.max(k,calc)>60&&Math.abs(k-calc)>Math.max(60,.35*Math.max(k,calc)))return`Die Kalorien (${f(k)} kcal) passen nicht zu den Makros (≈ ${f(calc)} kcal).`;return''}
 /* Bestehende Einträge reparieren (einmalig, Kennung im Profil) */
 function fixPer(o){let ch=false;if(!o||typeof o!=='object')return false;for(const[k,v]of Object.entries(o)){const m=PMAX[k];if(m&&typeof v==='number'&&v>m){o[k]=k!=='kcal'&&Number.isInteger(v)&&v/1000<=m?v/1000:m;ch=true}}const s0=o.sugar,f0=o.satfat;consist(o);return ch||s0!==o.sugar||f0!==o.satfat}
+/* Sicherungen von vor dem Salz-Fix: ganzzahlige Werte über PMAX durch 1000 (kcal ausgenommen), Kopie */
+function oldFix(o){if(!o||typeof o!=='object')return o;const c={...o};for(const[k,v]of Object.entries(c)){const m=PMAX[k];if(m&&k!=='kcal'&&typeof v==='number'&&Number.isInteger(v)&&v>m&&v/1000<=m)c[k]=v/1000}return c}
 function itemIssue(it){return(it.parts||[]).map(c=>realIssue(c.per100,c.name)).find(Boolean)||perIssue(it.per100,it.name)}
 function fixItem(it){let ch=fixPer(it.per100);const ps=it.parts||[];let pc=false;ps.forEach(c=>{if(fixPer(c.per100))pc=true});
   if(pc&&!it.pw&&!it.edited){const a=aggPer(ps);NUT.forEach(n=>{const was=+it.per100[n.k]||0;if(Math.abs(was-a[n.k])>1e-9&&(was>a[n.k]*1.5||was<a[n.k]/1.5))it.per100[n.k]=a[n.k]})}
@@ -1075,10 +1077,12 @@ function normIntake(x){const nut={};const p=x?.per_unit||{};ALLK().forEach(k=>{c
 /* Daten prüfen und bereinigen (Import, Laden): falsche Typen reparieren, Ungültiges überspringen */
 function sanitizeData(o){const sk={},skip=c=>sk[c]=(sk[c]||0)+1,str=(v,n)=>typeof v==='string'||typeof v==='number'?String(v).slice(0,n):'',D=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)?v:'',ID=v=>(typeof v==='string'||typeof v==='number')&&/^[\w.:-]{1,80}$/.test(String(v))?String(v):'',
     i15=v=>Math.round(Math.min(5,num(v))),unit=v=>String(v||'').toLowerCase()==='ml'?'ml':'g',tsOf=(v,d)=>{const t=+v;return isFinite(t)&&t>0?t:pd(d).getTime()+12*3600e3};
-  const part=c=>{if(!c||typeof c!=='object')return null;const a=num(c.amount),n=str(c.name,120);if(!n||!a)return null;return{name:n,amount:a,unit:unit(c.unit),per100:normPer(c.per100),fvl:Math.min(100,num(c.fvl)),nova:Math.min(4,Math.round(num(c.nova)))}};
+  const part=c=>{if(!c||typeof c!=='object')return null;const a=num(c.amount),n=str(c.name,120);if(!n||!a)return null;return{name:n,amount:a,unit:unit(c.unit),per100:normPer(oldFix(c.per100)),fvl:Math.min(100,num(c.fvl)),nova:Math.min(4,Math.round(num(c.nova)))}};
   const item=x=>{if(!x||typeof x!=='object')return null;const a=num(x.amount);if(!a)return null;const parts=(Array.isArray(x.parts)?x.parts:[]).map(part).filter(Boolean);
-    const r={name:str(x.name,120)||'Unbekanntes Lebensmittel',brand:str(x.brand,80),source:str(x.source,60),amount:a,unit:unit(x.unit),hint:str(x.hint,140),per100:normPer(x.per100),parts,fvl:Math.min(100,num(x.fvl)),nova:Math.min(4,Math.round(num(x.nova)))};
-    if(num(x.pw))r.pw=num(x.pw);if(x.edited)r.edited=true;if(ID(x.recipe))r.recipe=ID(x.recipe);return r};
+    const r={name:str(x.name,120)||'Unbekanntes Lebensmittel',brand:str(x.brand,80),source:str(x.source,60),amount:a,unit:unit(x.unit),hint:str(x.hint,140),per100:normPer(oldFix(x.per100)),parts,fvl:Math.min(100,num(x.fvl)),nova:Math.min(4,Math.round(num(x.nova)))};
+    if(num(x.pw))r.pw=num(x.pw);if(x.edited)r.edited=true;if(ID(x.recipe))r.recipe=ID(x.recipe);
+    if(parts.length&&!r.pw&&!r.edited&&(Array.isArray(x.parts)?x.parts:[]).some(c=>c&&c.per100&&JSON.stringify(oldFix(c.per100))!==JSON.stringify(c.per100))){const g=aggPer(parts);NUT.forEach(n=>{const w=+r.per100[n.k]||0;if(Math.abs(w-g[n.k])>1e-9&&(w>g[n.k]*1.5||w<g[n.k]/1.5))r.per100[n.k]=g[n.k]})}
+    return r};
   const out={};
   if(o.profile&&typeof o.profile==='object'){const p=o.profile,q={};for(const[k,v]of Object.entries(p)){if(typeof v==='string')q[k]=v.slice(0,2000);else if(typeof v==='number'&&isFinite(v))q[k]=v;else if(typeof v==='boolean')q[k]=v;else if(Array.isArray(v))q[k]=v.filter(x=>typeof x==='string').slice(0,40).map(x=>x.slice(0,400))}
     ['age','height','weight','targetWeight','pal','kcalOverride','kcalAdjust','proteinFactor'].forEach(k=>{if(k in q)q[k]=num(q[k])});
