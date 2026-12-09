@@ -564,7 +564,7 @@ function gauge(score){
 /* ---------- Gerichte ---------- */
 const partsTot=it=>(it.parts||[]).reduce((s,c)=>s+c.amount,0);
 function partsHTML(it){const p=it.parts||[];if(!p.length)return'';const fac=it.amount/(it.pw||partsTot(it)||1);
-  return`<div class="parts"><div class="small mut">Zutaten in deiner Portion${it.edited?' (Werte pro 100 g wurden von dir angepasst)':''}</div>${p.map(c=>`<div><span>${esc(c.name)}</span><span>${f(c.amount*fac)} ${c.unit} · ${f(c.per100.kcal*c.amount*fac/100)} kcal</span></div>`).join('')}</div>`}
+  return`<div class="parts"><div class="small mut">Zutaten in deiner Portion${it.edited?' (Werte pro 100 g wurden von dir angepasst)':''}</div>${(it.pw?splitDish(it):p.map(c=>({...c,amount:c.amount*fac}))).map(c=>`<div><span>${esc(c.name)}</span><span>${f(c.amount)} ${c.unit} · ${f(c.per100.kcal*c.amount/100)} kcal</span></div>`).join('')}</div>`}
 const macroLine=it=>`<b style="color:var(--ink)">${f(iv(it,'kcal'))} kcal</b> · Eiweiß ${f(iv(it,'protein'),1)} g · Fett ${f(iv(it,'fat'),1)} g · KH ${f(iv(it,'carbs'),1)} g · Zucker ${f(iv(it,'sugar'),1)} g · Salz ${f(iv(it,'salt'),1)} g`;
 function nutMini(t){return`<table class="mini">${NUT.map(x=>`<tr><td>${x.n}</td><td class="num">${f(t[x.k],x.d)} ${x.u}</td></tr>`).join('')}</table>`}
 const itTot=it=>Object.fromEntries(NUT.map(x=>[x.k,iv(it,x.k)]));
@@ -925,10 +925,13 @@ function guessType(){const now=Date.now(),rec=[...S.meals].filter(m=>m.type!=='G
 /* Gerichte derselben Kategorie am selben Tag mit höchstens 3 Stunden Abstand bilden eine Mahlzeit */
 const MERGE_MS=3*3600e3;
 function mergeTarget(m){return S.meals.filter(x=>x!==m&&x.date===m.date&&x.type===m.type&&Math.abs(x.ts-m.ts)<=MERGE_MS).sort((a,b)=>Math.abs(a.ts-m.ts)-Math.abs(b.ts-m.ts))[0]}
-function makeDish(name,sel){const parts=sel.flatMap(it=>it.parts&&it.parts.length?it.parts.map(c=>({...c,amount:c.amount*it.amount/(partsTot(it)||1)})):[{name:it.name+(it.brand?' ('+it.brand+')':''),amount:it.amount,unit:it.unit||'g',per100:it.per100,...itemMeta(it)}]);
+function makeDish(name,sel){const parts=sel.flatMap(it=>it.parts&&it.parts.length?it.parts.map(c=>({...c,amount:c.amount*it.amount/(it.pw||partsTot(it)||1)})):[{name:it.name+(it.brand?' ('+it.brand+')':''),amount:it.amount,unit:it.unit||'g',per100:it.per100,...itemMeta(it)}]);
   const tot=sel.reduce((s,it)=>s+it.amount,0)||1,per100=aggPer(sel);
-  return{name,brand:'',source:sel.every(s=>s.source===sel[0].source)?sel[0].source:'Zusammengefasst',amount:tot,unit:'g',hint:'',per100,parts,confidence:Math.min(...sel.map(s=>s.confidence??1)),alts:[],q:sel.map(s=>s.q).filter(Boolean).join(' '),seen:sel.map(s=>s.seen).filter(Boolean).join(' ')}}
-function splitDish(it){const fac=it.amount/(it.pw||partsTot(it)||1);return it.parts.map(c=>({name:c.name,brand:'',source:it.source,amount:Math.round(c.amount*fac),unit:c.unit||'g',hint:'',per100:{...c.per100},fvl:+c.fvl||0,nova:+c.nova||0,parts:[]}))}
+  return{name,brand:'',source:sel.every(s=>s.source===sel[0].source)?sel[0].source:'Zusammengefasst',amount:tot,unit:'g',hint:'',per100,parts,...(sel.some(x=>x.pw)?{pw:tot}:{}),confidence:Math.min(...sel.map(s=>s.confidence??1)),alts:[],q:sel.map(s=>s.q).filter(Boolean).join(' '),seen:sel.map(s=>s.seen).filter(Boolean).join(' ')}}
+function splitDish(it){const fac=it.amount/(it.pw||partsTot(it)||1),out=it.parts.map(c=>({name:c.name,brand:'',source:it.source,amount:Math.round(c.amount*fac),unit:c.unit||'g',hint:'',per100:{...c.per100},fvl:+c.fvl||0,nova:+c.nova||0,parts:[]}));
+  /* Rezept (gekocht) → rohe Zutaten: Summen an das fertige Gericht angleichen, damit Aufteilen keine Nährwerte ändert */
+  if(it.pw)NUT.forEach(n=>{const want=(+it.per100[n.k]||0)*it.amount,cur=out.reduce((s,c)=>s+(+c.per100[n.k]||0)*c.amount,0);if(cur>0)out.forEach(c=>c.per100[n.k]=(+c.per100[n.k]||0)*want/cur)});
+  return out}
 /* Eine Eingabe: alles Essen wird ein Gericht, Getränke (ml) bleiben eigene Einträge */
 function groupInput(items){const dn=items.dishName,drinks=items.filter(x=>x.unit==='ml'&&!(x.parts&&x.parts.length)),food=items.filter(x=>!drinks.includes(x));
   const strip=x=>{const{dish,...r}=x;return r};
@@ -1014,7 +1017,7 @@ const learnText=()=>(S.profile?.learn||[]).length?`\n\nSo hat die Person früher
 async function recognize(text,images){
   if(!sample)throw new Error('Claude ist noch nicht eingerichtet (⋮ › Einstellungen › Claude-Zugang).');
   const o={modelTier:images&&images.length?'complex':'default'};if(images&&images.length)o.images=images;
-  const v=await sample.json(RECPROMPT+learnText()+'\n\nEingabe:\n'+text,o);
+  const v=await sample.json(RECPROMPT+learnText()+brandText()+'\n\nEingabe:\n'+text,o);
   const items=(v&&Array.isArray(v.items)?v.items:[]).map(normItem);items.dishName=String(v?.dish_name||'').slice(0,120);
   items.intake=(v&&Array.isArray(v.intake)?v.intake:[]).slice(0,10).map(normIntake).filter(x=>x.name);
   if(!items.length&&!items.intake.length)throw new Error('Nichts erkannt. Beschreibe es bitte genauer.');
@@ -1108,15 +1111,24 @@ const RZ_PROMPT=()=>`Du bist die Rezept-Analyse eines deutschen Ernährungstageb
 2. Berücksichtige die Zubereitung für das fertige Gericht: Gewichtsänderung (Wasserverlust beim Braten, Backen, Reduzieren; Wasseraufnahme beim Kochen von Nudeln, Reis, Hülsenfrüchten), aufgenommenes oder abgegossenes Bratfett, Nährstoffverluste durch Hitze und Kochwasser (z. B. Vitamin C, Folat, B1), Salz aus Kochwasser. Gib das Gesamtgewicht des fertigen Gerichts und die Nährwerte pro 100 g des fertigen Gerichts an. nova und fvl für das fertige Gericht.
 3. Gib einen kurzen, appetitlichen Namen wie auf einer Speisekarte, außer die Person hat einen Namen vorgegeben.
 4. meal_types: zu welchen Mahlzeiten das Gericht typischerweise passt, eine oder mehrere aus Frühstück, Mittagessen, Abendessen, Snack.
-5. Das Rezept kann auch als Foto, Screenshot oder Datei (z. B. PDF) beiliegen, auch mehrseitig oder abfotografiert aus einem Kochbuch. Lies dann Zutaten, Mengen, Portionen und Zubereitung daraus. servings: Portionen laut Rezept (0, wenn nicht angegeben; eine Angabe der Person hat Vorrang). ingredients_text: die Zutatenliste als Text, eine Zutat pro Zeile mit Menge. preparation_text: die Zubereitung kurz zusammengefasst.
+5. Abweichungen der Person vom Rezept (falls unten angegeben) haben immer Vorrang: ersetzte, weggelassene, zusätzliche Zutaten und geänderte Mengen genau so übernehmen und damit rechnen. In ingredients und ingredients_text steht dann die tatsächlich verwendete Version.
+6. Feste Marken der Person (falls unten angegeben): passt eine Zutat dazu, nimm die Nährwerte dieses Markenprodukts (so genau du sie kennst) und trag die Marke bei brand ein. Eine Marke direkt in Zutaten oder Abweichungen gilt ebenso.
+7. Das Rezept kann auch als Foto, Screenshot oder Datei (z. B. PDF) beiliegen, auch mehrseitig oder abfotografiert aus einem Kochbuch. Lies dann Zutaten, Mengen, Portionen und Zubereitung daraus. servings: Portionen laut Rezept (0, wenn nicht angegeben; eine Angabe der Person hat Vorrang). ingredients_text: die Zutatenliste als Text, eine Zutat pro Zeile mit Menge. preparation_text: die Zubereitung kurz zusammengefasst.
 ${(RECPROMPT.match(/Einheiten in per100:[^\n]*/)||[''])[0]}
 Antworte nur mit JSON in genau dieser Form:
-{"name":"","meal_types":["Mittagessen"],"servings":0,"ingredients_text":"","preparation_text":"","total_cooked_g":0,"per100_cooked":${PER},"fvl":0,"nova":1,"ingredients":[{"name":"","amount":0,"unit":"g","per100":${PER},"fvl":0,"nova":1}],"notes":"ein bis zwei Sätze, was die Zubereitung an Gewicht und Nährwerten verändert"}`;
+{"name":"","meal_types":["Mittagessen"],"servings":0,"ingredients_text":"","preparation_text":"","total_cooked_g":0,"per100_cooked":${PER},"fvl":0,"nova":1,"ingredients":[{"name":"","brand":"","amount":0,"unit":"g","per100":${PER},"fvl":0,"nova":1}],"notes":"ein bis zwei Sätze, was die Zubereitung an Gewicht und Nährwerten verändert"}`;
+const RZ_READ=`Lies das Rezept aus dem Anhang (Foto, Screenshot, Kochbuchseite oder Datei, auch mehrseitig oder schräg fotografiert). Schreib Zutaten und Mengen genau so ab, wie sie dastehen, nichts erfinden und nichts umrechnen. Hat die Person unten zusätzlich Zutaten als Text angegeben, führe beides zu einer Liste zusammen; bei Widersprüchen gilt der Text der Person. Ist im Anhang kein Rezept lesbar, lass ingredients_text leer und erkläre es kurz in problem.
+Antworte nur mit JSON: {"name":"","servings":0,"meal_types":[],"ingredients_text":"eine Zutat pro Zeile mit Menge","preparation_text":"Zubereitung kurz zusammengefasst","problem":""}`;
+const brandText=()=>(S.profile?.brands||'').trim()?`\nFeste Marken der Person (nutze deren Nährwerte, wenn eine Zutat passt, und nenne die Marke bei brand):\n${S.profile.brands.trim()}`:'';
+async function readRecipe(r,att){const o={modelTier:'complex'};if(att.images&&att.images.length)o.images=att.images;if(att.docs&&att.docs.length)o.docs=att.docs;
+  const v=await sample.json(RZ_READ+`\n\nZutaten der Person:\n${r.ing||'(keine)'}\nZubereitung der Person:\n${r.prep||'(keine)'}`,o);
+  const ing=String(v?.ingredients_text||'').trim().slice(0,4000);if(!ing)throw new Error(String(v?.problem||'').slice(0,200)||'Im Bild bzw. in der Datei konnte ich kein Rezept lesen. Mach das Foto bitte gerade und scharf oder tippe die Zutaten ein.');
+  return{ing,prep:String(v?.preparation_text||'').trim().slice(0,4000),name:String(v?.name||'').slice(0,120),servings:num(v?.servings),types:(Array.isArray(v?.meal_types)?v.meal_types:[]).filter(t=>MEALS.includes(t))}}
 async function analyzeRecipe(r,att={}){if(!sample)throw new Error('Claude ist noch nicht eingerichtet (⋮ › Einstellungen › Claude-Zugang).');
-  const o={modelTier:'complex'};if(att.images&&att.images.length)o.images=att.images;if(att.docs&&att.docs.length)o.docs=att.docs;
-  const v=await sample.json(RZ_PROMPT()+`\n\nVorgegebener Name: ${r.name||'(keiner)'}\nPortionen (Angabe der Person): ${r.svSet?r.servings:'(keine, nimm die aus dem Rezept, sonst 2)'}\nZutaten:\n${r.ing||'(siehe Anhang)'}\nZubereitung:\n${r.prep||'(keine Angabe oder siehe Anhang)'}`,o);
+  const o={modelTier:'complex'};
+  const v=await sample.json(RZ_PROMPT()+`\n\nVorgegebener Name: ${r.name||'(keiner)'}\nPortionen (Angabe der Person): ${r.svSet?r.servings:'(keine, nimm die aus dem Rezept, sonst 2)'}\nZutaten:\n${r.ing||'(siehe Anhang)'}\nZubereitung:\n${r.prep||'(keine Angabe)'}\nAbweichungen der Person vom Rezept:\n${r.mod||'(keine)'}${brandText()}`,o);
   if(!r.svSet&&num(v?.servings)>0)r.servings=Math.min(50,Math.round(num(v.servings)));
-  const parts=(Array.isArray(v?.ingredients)?v.ingredients:[]).slice(0,40).map(c=>({name:String(c?.name||'').slice(0,80),amount:num(c?.amount),unit:c?.unit==='ml'?'ml':'g',per100:normPer(c?.per100),fvl:Math.min(100,num(c?.fvl)),nova:Math.min(4,Math.round(num(c?.nova)))})).filter(c=>c.name&&c.amount);
+  const parts=(Array.isArray(v?.ingredients)?v.ingredients:[]).slice(0,40).map(c=>({name:String(c?.name||'').slice(0,80)+(c?.brand?' ('+String(c.brand).slice(0,40)+')':''),amount:num(c?.amount),unit:c?.unit==='ml'?'ml':'g',per100:normPer(c?.per100),fvl:Math.min(100,num(c?.fvl)),nova:Math.min(4,Math.round(num(c?.nova)))})).filter(c=>c.name&&c.amount);
   if(!parts.length)throw new Error('Keine Zutaten erkannt. Schreib die Zutaten bitte mit Mengen auf.');
   const raw=parts.reduce((s,c)=>s+c.amount,0),total=num(v?.total_cooked_g)||raw,sv=Math.max(1,r.servings||1),pw=Math.round(total/sv);
   let per100=normPer(v?.per100_cooked);if(!(per100.kcal>0))per100=aggPer(parts);
@@ -1133,7 +1145,7 @@ function openRecipes(){const L=[...(S.recipes||[])].sort((a,b)=>a.name.localeCom
 const zumT=t=>t==='Snack'?'als Snack':'zum '+t;
 const rzTypes=r=>r.types&&r.types.length?r.types:MEALS;
 const typeChips=(sel,attr)=>`<div class="chips" style="margin-top:6px">${MEALS.map(t=>`<button type="button" class="chip tsel" ${attr}="${t}" aria-pressed="${sel.includes(t)}">${t}</button>`).join('')}</div>`;
-function recipeForm(pre){const r=pre||{name:'',servings:2,ing:'',prep:'',types:[]};let types=[...(r.types||[])],att={images:[],docs:[],names:[]};
+function recipeForm(pre){const r=pre||{name:'',servings:2,ing:'',prep:'',mod:'',types:[]};r.mod=r.mod||'';let types=[...(r.types||[])],att={images:[],docs:[],names:[]};
   openDlg(`<div class="sin"><div class="shd"><button class="ghost ic" data-r="x" aria-label="Zurück">‹</button><h2 id="dlgT">${pre?'Rezept bearbeiten':'Neues Rezept'}</h2></div>
    <label>Name <small class="mut">(leer lassen = Claude schlägt einen vor)</small><input id="rzName" value="${esc(r.name)}" placeholder="z. B. Omas Linseneintopf"></label>
    <label style="margin-top:10px">Portionen<input id="rzSv" inputmode="numeric" value="${r.servings}" style="max-width:120px"></label>
@@ -1143,6 +1155,8 @@ function recipeForm(pre){const r=pre||{name:'',servings:2,ing:'',prep:'',types:[
     <div id="rzAtt" class="small" style="margin-top:6px"></div></div>
    <label style="margin-top:10px">Zutaten <small class="mut">(oder als Text einfügen)</small><textarea id="rzIng" rows="7" placeholder="z. B.\n250 g rote Linsen\n1 Zwiebel\n2 Karotten\n1 EL Olivenöl\n800 ml Gemüsebrühe">${esc(r.ing)}</textarea></label>
    <label style="margin-top:10px">Zubereitung <small class="mut">(wird nicht angezeigt, hilft nur beim Berechnen)</small><textarea id="rzPrep" rows="5" placeholder="z. B. Zwiebel in Öl anbraten, Linsen und Brühe dazu, 20 Minuten köcheln">${esc(r.prep)}</textarea></label>
+   <label style="margin-top:10px">So hast du es gemacht <small class="mut">(Abweichungen und Ergänzungen zum Rezept, Bild oder Datei, haben Vorrang)</small><textarea id="rzMod" rows="3" placeholder="z. B. statt Sahne Milch 1,5 %, nur die Hälfte Zucker, zusätzlich 100 g Spinat, Nudeln von Barilla">${esc(r.mod)}</textarea></label>
+   <details style="margin-top:10px"><summary class="small">Meine festen Marken${(S.profile?.brands||'').trim()?' · '+esc(S.profile.brands.trim().split(/\n|,/).length+' hinterlegt'):''}</summary><label style="margin-top:6px"><small class="mut">Produkte, die du immer nimmst. Gilt für alle Rezepte und Einträge.</small><textarea id="rzBrands" rows="3" placeholder="z. B. Haferflocken: Kölln zart\nMilch: Weihenstephan 1,5 %\nNudeln: Barilla">${esc(S.profile?.brands||'')}</textarea></label></details>
    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="ghost" data-r="x">Abbrechen</button><button class="pri" data-r="go">Nährwerte berechnen</button></div>
    <div id="rzRes"></div></div>`,'screen');
   let res=null;const svIn=$('#rzSv');svIn.dataset.set=pre?'1':'';svIn.addEventListener('input',()=>svIn.dataset.set='1');
@@ -1157,9 +1171,13 @@ function recipeForm(pre){const r=pre||{name:'',servings:2,ing:'',prep:'',types:[
     if(b.dataset.t){const t=b.dataset.t;types=types.includes(t)?types.filter(x=>x!==t):[...types,t];b.setAttribute('aria-pressed',types.includes(t));return}
     if(b.dataset.t2&&res){const t=b.dataset.t2;res.types=res.types.includes(t)?res.types.filter(x=>x!==t):[...res.types,t];b.setAttribute('aria-pressed',res.types.includes(t));return}
     const a=b.dataset.r;if(a==='x')return closeDlg();
-    if(a==='go'){const rr={id:pre?.id,types:[...types],name:$('#rzName').value.trim().slice(0,120),servings:Math.max(1,Math.min(50,Math.round(num($('#rzSv').value)||1))),svSet:!!$('#rzSv').dataset.set,ing:$('#rzIng').value.trim().slice(0,4000),prep:$('#rzPrep').value.trim().slice(0,4000)};
-      if(!rr.ing&&!att.images.length&&!att.docs.length){toast('Bitte Zutaten eintragen oder ein Bild bzw. eine Datei anhängen');return}busy(b,'Claude rechnet …');
-      try{res={...rr,...(await analyzeRecipe(rr,att))};if(!rr.ing&&res.ing)$('#rzIng').value=res.ing;if(!rr.prep&&res.prep)$('#rzPrep').value=res.prep;$('#rzSv').value=res.servings;if(rr.name)res.name=rr.name;const it=res.item,k=it.per100.kcal*it.amount/100;
+    if(a==='go'){const rr={id:pre?.id,types:[...types],name:$('#rzName').value.trim().slice(0,120),servings:Math.max(1,Math.min(50,Math.round(num($('#rzSv').value)||1))),svSet:!!$('#rzSv').dataset.set,ing:$('#rzIng').value.trim().slice(0,4000),prep:$('#rzPrep').value.trim().slice(0,4000),mod:$('#rzMod').value.trim().slice(0,2000)};
+      if(!rr.ing&&!att.images.length&&!att.docs.length){toast('Bitte Zutaten eintragen oder ein Bild bzw. eine Datei anhängen');return}
+      await saveBrands();
+      try{if(att.images.length||att.docs.length){if(!sample)throw new Error('Claude ist noch nicht eingerichtet (⋮ › Einstellungen › Claude-Zugang).');busy(b,'Claude liest das Rezept …');const rd=await readRecipe(rr,att);
+          rr.ing=rd.ing;$('#rzIng').value=rd.ing;if(!rr.prep&&rd.prep){rr.prep=rd.prep;$('#rzPrep').value=rd.prep}if(!rr.name&&rd.name)rr.name=rd.name;if(!rr.svSet&&rd.servings>0){rr.servings=Math.min(50,Math.round(rd.servings));rr.svSet=true}if(!rr.types.length&&rd.types.length)rr.types=rd.types;
+          att.images=[];att.docs=[];att.names=[];att.kinds=[];showAtt();unbusy(b)}
+        busy(b,'Claude rechnet …');res={...rr,...(await analyzeRecipe(rr))};if(!rr.ing&&res.ing)$('#rzIng').value=res.ing;if(!rr.prep&&res.prep)$('#rzPrep').value=res.prep;$('#rzSv').value=res.servings;if(rr.name)res.name=rr.name;const it=res.item,k=it.per100.kcal*it.amount/100;
         $('#rzRes').innerHTML=`<div class="calpv" style="margin-top:16px"><label>Name<input id="rzName2" value="${esc(res.name)}"></label>
           <div style="margin-top:10px"><label style="margin:0">Passt zu</label>${typeChips(res.types,'data-t2')}</div>
           <p style="margin:10px 0 4px"><b>${res.servings===1?'1 Portion':res.servings+' Portionen'} à ${f(it.amount)} g</b> · fertig ${f(res.total)} g (roh ${f(res.raw)} g)</p>
@@ -1167,10 +1185,11 @@ function recipeForm(pre){const r=pre||{name:'',servings:2,ing:'',prep:'',types:[
           ${res.notes?`<p class="small mut" style="margin:8px 0 0">${esc(res.notes)}</p>`:''}
           <details style="margin-top:8px"><summary class="small">Erkannte Zutaten (pro Portion)</summary><div class="small">${it.parts.map(c=>`<div class="row" style="justify-content:space-between"><span>${esc(c.name)}</span><span class="mut">${f(c.amount,c.amount<10?1:0)} ${c.unit}</span></div>`).join('')}</div></details>
           <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="pri" data-r="save">Rezept speichern</button></div></div>`;
-        $('#rzRes').scrollIntoView({behavior:'smooth',block:'start'})}catch(err){toast('Claude konnte nicht rechnen: '+(err.message||err))}finally{unbusy(b)}return}
+        $('#rzRes').scrollIntoView({behavior:'smooth',block:'start'})}catch(err){$('#rzRes').innerHTML=`<p class="small" style="margin-top:12px;color:var(--r)">Das hat nicht geklappt: ${esc(err.message||String(err))}</p>`;toast('Claude konnte das Rezept nicht verarbeiten')}finally{unbusy(b)}return}
     if(a==='save'&&res){const nm=($('#rzName2').value.trim()||res.name).slice(0,120);
-      const x={id:res.id||'rz'+uidGen(),name:nm,types:MEALS.filter(t=>res.types.includes(t)),servings:res.servings,ing:res.ing,prep:res.prep,total:res.total,raw:res.raw,notes:res.notes,item:{...res.item,name:nm},ts:Date.now()};
+      const x={id:res.id||'rz'+uidGen(),name:nm,types:MEALS.filter(t=>res.types.includes(t)),servings:res.servings,ing:res.ing,prep:res.prep,mod:res.mod||'',total:res.total,raw:res.raw,notes:res.notes,item:{...res.item,name:nm},ts:Date.now()};
       S.recipes=(S.recipes||[]).filter(y=>y.id!==x.id).concat(x);if(!(await put('recipes',x)))return;closeDlg();if(pre)closeDlg();openRecipes();toast('Rezept „'+nm+'“ gespeichert');renderQuick()}}}
+async function saveBrands(){const el=$('#rzBrands');if(!el||!S.profile)return;const v=el.value.trim().slice(0,1500);if(v===(S.profile.brands||''))return;S.profile.brands=v;try{await put('profile',S.profile)}catch(e){}}
 function recipeDlg(id){const r=(S.recipes||[]).find(y=>y.id===id);if(!r)return;const it=r.item;
   openDlg(`<h2 id="dlgT" style="margin-top:0">${esc(r.name)}</h2>
    <p class="small mut" style="margin:0 0 8px">${r.servings===1?'1 Portion':r.servings+' Portionen'} à ${f(it.amount)} g · ${rateItems([it])?.l||''} · passt zu ${rzTypes(r).length===MEALS.length?'jeder Mahlzeit':rzTypes(r).join(', ')}</p>
@@ -1180,7 +1199,7 @@ function recipeDlg(id){const r=(S.recipes||[]).find(y=>y.id===id);if(!r)return;c
    <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="ghost" data-r="del">Löschen</button><button class="ghost" data-r="edit">Bearbeiten</button><button class="pri" data-r="add">Eintragen</button></div>`);
   $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-r]');if(!b)return;const a=b.dataset.r;
     if(a==='add'){draft.push({...rzItem(r),confidence:1,alts:[],q:'',seen:''});closeAll();nav('erfassen');setTimeout(renderDraft,50);toast('Hinzugefügt, bitte Menge prüfen');return}
-    if(a==='edit')return recipeForm({id:r.id,name:r.name,servings:r.servings,ing:r.ing,prep:r.prep,types:r.types||[]});
+    if(a==='edit')return recipeForm({id:r.id,name:r.name,servings:r.servings,ing:r.ing,prep:r.prep,mod:r.mod||'',types:r.types||[]});
     if(a==='del'){S.recipes=S.recipes.filter(y=>y.id!==r.id);await del('recipes',r.id);closeDlg();if($('#dlgT')?.textContent==='Rezepte')openRecipes();renderQuick();
       toast('Rezept gelöscht',async()=>{S.recipes.push(r);await put('recipes',r);renderQuick();if($('#dlgT')?.textContent==='Rezepte')openRecipes()})}}}
 let quickMap=new Map();
@@ -1476,6 +1495,7 @@ function mkSample(){const c=cfg();if(!c.key||!window.Anthropic)return null;
     catch(e){const st=e&&e.status,msg=String(e&&e.message||e),err=new Error(st===401?(cfg().keyExp&&cfg().keyExp<=ymd(new Date())?'Dein API-Key ist abgelaufen. Erstelle unter console.anthropic.com einen neuen und trag ihn unter ⋮ › Einstellungen › Claude-Zugang ein.':'Der API-Key ist ungültig oder abgelaufen. Prüfe ihn unter ⋮ › Einstellungen › Claude-Zugang.'):st===429?'Gerade zu viele Anfragen.':/credit balance/i.test(msg)?'Auf deinem Anthropic-Konto ist kein Guthaben mehr. Lade es unter console.anthropic.com auf.':st===529||st===503?'Claude ist gerade überlastet. Bitte gleich nochmal versuchen.':!st?'Keine Verbindung. Bist du online?':msg);err.code=st===429?'rate_limited':'';throw err}
     trackCost(r);
     if(r.stop_reason==='refusal')throw new Error('Claude hat diese Anfrage abgelehnt.');
+    if(r.stop_reason==='max_tokens')throw new Error('Die Antwort von Claude war zu lang und wurde abgeschnitten. Bitte nochmal versuchen.');
     return(r.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('').trim()};
   const fn=async(prompt,o)=>({text:await ask(prompt,o)});
   fn.json=async(prompt,o)=>parseJSON(await ask(prompt+'\n\nGib ausschließlich das JSON-Objekt zurück, ohne Text davor oder danach und ohne Code-Block.',o));
