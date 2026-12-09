@@ -1016,7 +1016,7 @@ function mkSample(){const c=cfg();if(!c.key||!window.Anthropic)return null;
   const client=new window.Anthropic({apiKey:c.key,dangerouslyAllowBrowser:true,maxRetries:2});
   const ask=async(prompt,o={})=>{const content=[];for(const im of o.images||[])content.push({type:'image',source:{type:'base64',media_type:im.type&&/^image\/(jpeg|png|webp|gif)$/.test(im.type)?im.type:'image/jpeg',data:await b64(im)}});content.push({type:'text',text:prompt});
     let r;try{r=await client.beta.messages.create({model:c.model||'claude-opus-5-5',max_tokens:16000,betas:['server-side-fallback-2026-07-01'],fallbacks:'default',output_config:{effort:o.modelTier==='complex'?'medium':'low'},messages:[{role:'user',content}]})}
-    catch(e){const st=e&&e.status,msg=String(e&&e.message||e),err=new Error(st===401?'Der API-Key ist ungültig. Prüfe ihn unter ⋮ › Claude-Zugang.':st===429?'Gerade zu viele Anfragen.':/credit balance/i.test(msg)?'Auf deinem Anthropic-Konto ist kein Guthaben mehr. Lade es unter console.anthropic.com auf.':st===529||st===503?'Claude ist gerade überlastet. Bitte gleich nochmal versuchen.':!st?'Keine Verbindung. Bist du online?':msg);err.code=st===429?'rate_limited':'';throw err}
+    catch(e){const st=e&&e.status,msg=String(e&&e.message||e),err=new Error(st===401?(cfg().keyExp&&cfg().keyExp<=ymd(new Date())?'Dein API-Key ist abgelaufen. Erstelle unter console.anthropic.com einen neuen und trag ihn unter ⋮ › Claude-Zugang ein.':'Der API-Key ist ungültig oder abgelaufen. Prüfe ihn unter ⋮ › Claude-Zugang.'):st===429?'Gerade zu viele Anfragen.':/credit balance/i.test(msg)?'Auf deinem Anthropic-Konto ist kein Guthaben mehr. Lade es unter console.anthropic.com auf.':st===529||st===503?'Claude ist gerade überlastet. Bitte gleich nochmal versuchen.':!st?'Keine Verbindung. Bist du online?':msg);err.code=st===429?'rate_limited':'';throw err}
     trackCost(r);
     if(r.stop_reason==='refusal')throw new Error('Claude hat diese Anfrage abgelehnt.');
     return(r.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('').trim()};
@@ -1036,6 +1036,7 @@ function openKeyDlg(){const c=cfg();openDlg(`<h2 id="dlgT" style="margin-top:0">
   <p class="small mut">Für die Erkennung von Essen, Fotos und für Berichte nutzt die App deinen eigenen Anthropic-API-Key. Er bleibt nur auf diesem Gerät gespeichert und ist nicht in Sicherungen enthalten. Einen Key bekommst du unter <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.</p>
   <label>API-Key<input id="kKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…" value="${esc(c.key||'')}"></label>
   <label style="margin-top:12px">Modell<select id="kModel">${Object.entries(MODELS).map(([k,v])=>`<option value="${k}"${k===(c.model||'claude-opus-5-5')?' selected':''}>${v}</option>`).join('')}</select></label>
+  <label style="margin-top:12px">Key läuft ab am (optional, Erinnerung 7 Tage vorher)<input id="kExp" type="date" value="${esc(c.keyExp||'')}"></label>
   <label style="margin-top:12px">Aufgeladenes Guthaben in $ (für die Erinnerung unter 1 $)<input id="kCredit" inputmode="decimal" placeholder="z. B. 5" value="${c.credit?String(c.credit).replace('.',','):''}"></label>
   ${creditLeft(c)!=null?`<p class="small mut" style="margin:6px 0 0">Geschätzt noch ${fUsd(creditLeft(c))} übrig. Den genauen Stand siehst du unter console.anthropic.com › Billing.</p>`:''}
   <p id="kMsg" class="small" style="min-height:1.5em;margin:10px 0 0"></p>
@@ -1044,7 +1045,7 @@ function openKeyDlg(){const c=cfg();openDlg(`<h2 id="dlgT" style="margin-top:0">
     if(k==='x')return closeDlg();
     if(k==='rm'){const n=cfg();delete n.key;setCfg(n);closeDlg();aiReady();toast('API-Key entfernt');return}
     const key=$('#kKey').value.trim();if(!/^sk-ant-/.test(key)){$('#kMsg').textContent='Der Key beginnt mit „sk-ant-“.';return}
-    const cr=num($('#kCredit').value),old=cfg();setCfg({...old,key,model:$('#kModel').value,...(cr!==(old.credit||0)?{credit:cr||0,spent:0}:{})});const s1=mkSample();b.disabled=true;$('#kMsg').innerHTML='<span class="spin"></span>Verbindung wird getestet …';
+    const cr=num($('#kCredit').value),old=cfg();setCfg({...old,key,model:$('#kModel').value,keyExp:$('#kExp').value||'',...(cr!==(old.credit||0)?{credit:cr||0,spent:0}:{})});const s1=mkSample();b.disabled=true;$('#kMsg').innerHTML='<span class="spin"></span>Verbindung wird getestet …';
     try{await s1('Antworte nur mit dem Wort OK.');closeDlg();aiReady();toast('Claude ist eingerichtet')}
     catch(err){$('#kMsg').textContent=err.message||String(err);b.disabled=false;aiReady()}}}
 const COLLS=['meals','weights','water','tips','reports'];
@@ -1070,6 +1071,7 @@ async function backup(){const txt=JSON.stringify(S),name='ernaehrungstagebuch-'+
 function pwaNote(){const c=cfg(),days=c.lastBackup?Math.floor((Date.now()-c.lastBackup)/864e5):null;
   if(!S.meals.length&&!S.weights.length)return`<div class="note pwaNote"><b>Willkommen in der App.</b> Hast du schon Einträge aus der alten Version? Dann übernimm sie mit einem Tipp.<br><button data-pwa="import">Daten übernehmen</button></div>`;
   if(!c.key)return`<div class="warnbox pwaNote">Für die Erkennung von Essen und Fotos braucht die App deinen Anthropic-API-Key.<br><button data-pwa="key">Claude-Zugang einrichten</button></div>`;
+  if(c.keyExp){const d=Math.round((pd(c.keyExp)-pd(ymd(new Date())))/864e5);if(d<=7)return`<div class="warnbox pwaNote">${d<0?'Dein API-Key ist seit '+fmtD(c.keyExp)+' abgelaufen.':d===0?'Dein API-Key läuft heute ab.':d===1?'Dein API-Key läuft morgen ab.':'Dein API-Key läuft in '+d+' Tagen ab ('+fmtD(c.keyExp)+').'} Erstelle unter <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> einen neuen Key und trag ihn hier ein.<br><button data-pwa="key">Neuen Key eintragen</button></div>`}
   const left=creditLeft(c);if(left!=null&&left<1)return`<div class="warnbox pwaNote">Dein Claude-Guthaben ist fast aufgebraucht (geschätzt noch ${fUsd(left)}). Lade es unter <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener">console.anthropic.com</a> auf und trag den neuen Betrag hier ein.<br><button data-pwa="key">Guthaben eintragen</button></div>`;
   if(S.meals.length>=3&&(days==null||days>=7))return`<div class="warnbox pwaNote">${days==null?'Du hast noch keine Sicherung gespeichert.':'Deine letzte Sicherung ist '+days+' Tage alt.'} Deine Daten liegen nur auf diesem Handy.<br><button data-pwa="backup">Sicherung speichern</button></div>`;
   return''}
