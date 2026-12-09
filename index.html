@@ -244,6 +244,8 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 /* Dialog, Toast */
 .ovl{position:fixed;inset:0;background:rgba(15,30,22,.35);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
 .ovl[hidden]{display:none}
+.ovl{overscroll-behavior:contain;touch-action:none}.dlg{overscroll-behavior:contain;touch-action:pan-y pinch-zoom}
+html.locked,html.locked body{overflow:hidden;overscroll-behavior:none}
 .dlg{background:var(--card);color:var(--ink);border-radius:10px;padding:22px;max-width:480px;width:100%;max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.2)}
 .dlg.full{max-width:560px;padding:18px}
 .dlg.full .tbl td{padding:9px 4px}.dlg.full .tbl td:nth-child(3){width:4.5em}
@@ -1214,6 +1216,8 @@ function openDlg(h,cls){{const o=$('#ovl'),dl=$('#dlg');if(!o.hidden&&dl.firstCh
   $('#dlg').className='dlg'+(cls?' '+cls:'');$('#ovl').classList.toggle('scr',cls==='screen');$('#dlg').innerHTML=h;$('#ovl').hidden=false;const fb=$('#dlg button');fb&&fb.focus()}
 function closeDlg(){dlgPop();hLater()}
 $('#ovl').addEventListener('click',e=>{if(e.target.id==='ovl')closeDlg()});
+/* Hintergrund sperren, solange ein Menü oder Dialog offen ist */
+new MutationObserver(()=>document.documentElement.classList.toggle('locked',!$('#ovl').hidden)).observe($('#ovl'),{attributes:true,attributeFilter:['hidden']});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ovl').hidden)closeDlg()});
 function askSat(m){openDlg(`<h2 id="dlgT" style="margin-top:0">Wie satt bist du nach dem ${esc(m.type)}?</h2><p class="mut small">Hilft dir später zu erkennen, welche Mahlzeiten lange satt machen.</p><div class="sat">${[1,2,3,4,5].map(v=>`<button data-v="${v}" ${m.satiety===v?'class="pri"':''}>${v} · ${SAT[v]}</button>`).join('')}</div><div class="row" style="margin-top:12px"><button class="ghost" data-v="0">Später angeben</button></div>`);
   $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-v]');if(!b)return;const v=+b.dataset.v;closeDlg();if(v){m.satiety=v;await put('meals',m);toast('Sättigung gespeichert')}rerender()}}
