@@ -922,8 +922,8 @@ function setTitle(v){const T={heute:'Übersicht',erfassen:'Hinzufügen',gewicht:
   else $('#ttl').innerHTML=`<h1>${T[v]||'Ernährungstagebuch'}</h1>`}
 $('#menuBtn').onclick=()=>{const on=nsOn();openDlg(`<h2 id="dlgT">Mehr</h2><div class="menu">
   <button data-h="ns" class="${on?'on':''}" aria-pressed="${on}">Nachtschicht-Modus: ${on?'an':'aus'}<small>${on?'Der Tag läuft bis 11:30 Uhr am nächsten Morgen. Tippen zum Beenden der Nachtschicht.':'Normal endet der Tag um 4:30 Uhr. Tippen, wenn du in die Nachtschicht gehst.'}</small></button>
-  <button data-h="gewicht">Gewicht</button><button data-h="profil">Profil &amp; Ziele</button><button data-h="archiv">Wochenberichte (Archiv)</button><button data-h="key">Claude-Zugang${cfg().key?"":" einrichten"}</button><button data-h="backup">Sicherung speichern</button><button data-h="import">Daten übernehmen</button></div><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="ghost" data-h="x">Schließen</button></div>`);
-  $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-h]');if(!b)return;const v=b.dataset.h;closeDlg();if(v==='daten')return $('#copyBtn').click();if(v==='key')return openKeyDlg();if(v==='backup')return backup();if(v==='import')return openImport();if(v==='ns')return toggleNight();if(v==='archiv')return openArchive();if(v!=='x')location.hash=v}};
+  <button data-h="gewicht">Gewicht</button><button data-h="profil">Profil &amp; Ziele</button><button data-h="archiv">Wochenberichte (Archiv)</button><button data-h="key">Claude-Zugang${cfg().key?"":" einrichten"}</button><button data-h="backup">Sicherung speichern</button><button data-h="snaps">Sicherungen in der App</button><button data-h="import">Daten übernehmen</button></div><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="ghost" data-h="x">Schließen</button></div>`);
+  $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-h]');if(!b)return;const v=b.dataset.h;closeDlg();if(v==='daten')return $('#copyBtn').click();if(v==='key')return openKeyDlg();if(v==='backup')return backup();if(v==='snaps')return openSnaps();if(v==='import')return openImport();if(v==='ns')return toggleNight();if(v==='archiv')return openArchive();if(v!=='x')location.hash=v}};
 async function toggleNight(){if(!S.profile)return;const wasToday=ymd(anchor)>=ldToday(),bak={nightShift:S.profile.nightShift,nsFrom:S.profile.nsFrom};
   if(!nsOn()){const lt=ldToday();S.profile.nightShift=true;S.profile.nsFrom=lt;}else{S.profile.nightShift=false}
   if(!(await put('profile',S.profile))){Object.assign(S.profile,bak);return}
@@ -1076,6 +1076,25 @@ function pwaNote(){const c=cfg(),days=c.lastBackup?Math.floor((Date.now()-c.last
   if(S.meals.length>=3&&(days==null||days>=7))return`<div class="warnbox pwaNote">${days==null?'Du hast noch keine Sicherung gespeichert.':'Deine letzte Sicherung ist '+days+' Tage alt.'} Deine Daten liegen nur auf diesem Handy.<br><button data-pwa="backup">Sicherung speichern</button></div>`;
   return''}
 $('#localWarn').addEventListener('click',e=>{const b=e.target.closest('[data-pwa]');if(!b)return;const a=b.dataset.pwa;if(a==='import')openImport();if(a==='key')openKeyDlg();if(a==='backup')backup()});
+/* Interne Sicherungen: einmal pro Tag, die letzten 4 bleiben (IndexedDB, getrennt vom normalen Speicher) */
+const SNAP_KEEP=4;
+const idb=()=>new Promise((r,j)=>{const q=indexedDB.open('ernaehrungstagebuch-sicherungen',1);q.onupgradeneeded=()=>q.result.createObjectStore('snaps',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});
+async function snapList(){const d=await idb();return new Promise((r,j)=>{const q=d.transaction('snaps').objectStore('snaps').getAll();q.onsuccess=()=>r(q.result.sort((a,b)=>b.ts-a.ts));q.onerror=()=>j(q.error)})}
+async function snapPut(o){const d=await idb();return new Promise((r,j)=>{const t=d.transaction('snaps','readwrite');t.objectStore('snaps').put(o);t.oncomplete=r;t.onerror=()=>j(t.error)})}
+async function snapDel(id){const d=await idb();return new Promise(r=>{const t=d.transaction('snaps','readwrite');t.objectStore('snaps').delete(id);t.oncomplete=r;t.onerror=r})}
+async function snapshot(note,force){try{if(!S.meals.length&&!S.weights.length)return;const l=await snapList(),td=ymd(new Date());
+  if(!force&&l.some(x=>x.day===td))return;await snapPut({id:'s'+Date.now(),ts:Date.now(),day:td,note:note||'',n:S.meals.length,data:JSON.stringify(S)});
+  const all=await snapList();for(const x of all.slice(SNAP_KEEP))await snapDel(x.id)}catch(e){}}
+async function openSnaps(){let l=[];try{l=await snapList()}catch(e){}
+  openDlg(`<h2 id="dlgT" style="margin-top:0">Sicherungen in der App</h2><p class="small mut">Die App legt einmal pro Tag automatisch eine Sicherung an und behält die letzten ${SNAP_KEEP}. Ältere werden gelöscht. Sie liegen auf diesem Handy. Gegen Verlust des Handys hilft nur eine Sicherung außerhalb, zum Beispiel über „Sicherung speichern“.</p>
+   ${l.length?l.map(x=>`<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:10px 0;gap:8px"><div><b>${new Date(x.ts).toLocaleString('de-DE',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</b><div class="small mut">${x.n} Mahlzeiten${x.note?' · '+esc(x.note):''}</div></div><div class="row" style="gap:6px"><button class="ghost small" data-s="dl" data-id="${x.id}">Speichern</button><button class="small" data-s="rs" data-id="${x.id}">Zurückholen</button></div></div>`).join(''):'<p class="mut">Noch keine Sicherung vorhanden. Die erste entsteht automatisch, sobald du etwas eingetragen hast.</p>'}
+   <p id="sMsg" class="small" style="min-height:1.5em;margin:8px 0 0"></p><div class="row" style="margin-top:8px;justify-content:flex-end"><button class="ghost" data-s="x">Schließen</button></div>`,'full');
+  let armed='';$('#dlg').onclick=async e=>{const b=e.target.closest('button[data-s]');if(!b)return;const a=b.dataset.s,x=l.find(y=>y.id===b.dataset.id);
+    if(a==='x')return closeDlg();
+    if(a==='dl'&&x){const f=new File([x.data],'ernaehrungstagebuch-'+x.day+'.json',{type:'application/json'});try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(err){if(err&&err.name==='AbortError')return}
+      const el=document.createElement('a');el.href=URL.createObjectURL(f);el.download=f.name;document.body.append(el);el.click();el.remove();return}
+    if(a==='rs'&&x){if(armed!==x.id){armed=x.id;$('#sMsg').textContent='Nochmal auf „Zurückholen“ tippen: Deine jetzigen Daten werden durch diesen Stand ersetzt. Der jetzige Stand wird vorher selbst gesichert.';return}
+      await snapshot('vor dem Zurückholen',true);const o=JSON.parse(x.data);S={profile:null,meals:[],weights:[],tips:[],water:[],reports:[],...o};lsPut();closeDlg();anchor=pd(ldToday());rerender();toast('Sicherung vom '+fmtD(x.day)+' zurückgeholt')}}}
 $('#backupBtn').onclick=backup;$('#importBtn').onclick=openImport;
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 resetForm();
@@ -1084,7 +1103,7 @@ resetForm();
   try{await load()}catch(e){$('#v-load').innerHTML=`<p class="warnbox">Deine Daten konnten nicht geladen werden (${esc(e.message||e)}). Bitte lade die Seite neu. Es wurde nichts verändert.</p>`;return}
   try{await consolidate()}catch(e){}
   loaded=true;anchor=pd(ldToday());resetForm();route();
-  sample=mkSample();canImg=!!sample;
+  sample=mkSample();canImg=!!sample;snapshot();document.addEventListener('visibilitychange',()=>{if(document.hidden)snapshot()});
   renderAI();if(!$('#v-heute').hidden)renderReport();
 })();
 }
