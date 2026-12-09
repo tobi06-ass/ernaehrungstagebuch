@@ -42,6 +42,26 @@ h1{margin:0;font-size:21px;line-height:1.1;font-weight:800;letter-spacing:-.01em
 .bnav .plus span{display:flex;align-items:center;justify-content:center;width:60px;height:60px;border-radius:10px;background:var(--g);color:#fff;font-size:36px;font-weight:400;box-shadow:0 6px 18px rgba(31,157,98,.35);margin:-26px 18px 0}
 .bnav .plus[aria-current] span{background:var(--ink);color:var(--card)}
 .menu{display:grid;gap:8px}.menu button{text-align:left;border-radius:6px}
+.menu2{display:grid;gap:8px}
+.mi{display:flex;align-items:center;gap:14px;text-align:left;border-radius:8px;padding:12px 14px;min-height:64px;width:100%}
+.mi>svg{flex:none;width:24px;height:24px;color:var(--g)}
+.mi>span{flex:1;display:flex;flex-direction:column;min-width:0}
+.mi b{font-weight:700}.mi small{color:var(--mut);font-weight:400;font-size:13px;margin-top:2px;line-height:1.35}
+.mi em{font-style:normal;color:var(--mut);font-size:24px;line-height:1;flex:none}
+.mi.on{border-color:var(--g);background:var(--gs)}
+.sw{flex:none;width:44px;height:26px;border-radius:4px;background:var(--line);position:relative;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:3px;background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.sw.on{background:var(--g)}.sw.on::after{transform:translateX(18px)}
+.mfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.thm{display:flex;align-items:center;gap:8px;white-space:nowrap;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.thm svg{width:20px;height:20px}
+.thm small{font-weight:400;color:var(--mut)}
+.ovl.scr{padding:0;align-items:stretch}
+.dlg.screen{max-width:none;width:100%;height:100%;max-height:none;border-radius:0;box-shadow:none;padding:calc(10px + env(safe-area-inset-top)) max(4vw,16px) calc(24px + env(safe-area-inset-bottom))}
+.sin{max-width:640px;margin:0 auto}
+.shd{display:flex;align-items:center;gap:6px;margin-bottom:12px;position:sticky;top:-10px;background:var(--card);padding:4px 0 8px;z-index:1}.shd h2{margin:0}.shd .ic{border:0}
+.sq{position:relative;margin-bottom:14px}.sq svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--mut);pointer-events:none}.sq input{padding-left:40px}
+.stseg{display:flex;gap:6px;margin-top:10px}.stseg button{flex:1;min-height:38px;padding:6px 8px;font-size:14px}.stseg button[aria-pressed=true]{border-color:var(--g);background:var(--gs);color:var(--g)}
+.srow{border:1.5px solid var(--line);border-radius:8px;padding:12px 14px}.srow .hd{display:flex;align-items:center;gap:14px}.srow .hd>svg{width:24px;height:24px;color:var(--g);flex:none}.srow .hd span{display:flex;flex-direction:column}.srow small{color:var(--mut);font-size:13px}
 .menu .on{border-color:var(--g);background:var(--gs)}.menu small{display:block;font-weight:400;color:var(--mut);margin-top:2px}
 .dlab{display:flex;flex-direction:column;align-items:center;min-width:7.5em;line-height:1.15}.dlab small{font-size:12px;font-weight:600;color:var(--g)}
 .todayBtn{font-size:14px;padding:6px 10px;min-height:34px}
@@ -654,7 +674,7 @@ $('#prev').onclick=()=>shift(-1);$('#next').onclick=()=>shift(1);$('#today').onc
 
 $('#assessBtn').onclick=async()=>{const b=$('#assessBtn'),r=range().map(ymd),{T}=targets(),td=ldToday(),logged=r.filter(d=>S.meals.some(m=>m.date===d)&&(per==='tag'||d<td));
   if(!logged.length){toast('Im Zeitraum gibt es noch keine Einträge');return}
-  if(!sample){toast('Claude ist noch nicht eingerichtet (⋮ › Claude-Zugang)');return}
+  if(!sample){toast('Claude ist noch nicht eingerichtet (⋮ › Einstellungen › Claude-Zugang)');return}
   const tots=logged.map(dayTot),avg={};NUT.forEach(x=>avg[x.k]=Math.round(tots.reduce((s,t)=>s+t[x.k],0)/logged.length*10)/10);
   const meals=S.meals.filter(m=>r.includes(m.date)).map(m=>m.type+': '+(m.items||[]).map(i=>i.name).join(', ')+(m.satiety?' (Sättigung '+m.satiety+'/5)':'')).slice(0,60);
   b.disabled=true;b.innerHTML='<span class="spin"></span>Claude denkt nach …';
@@ -714,7 +734,7 @@ function prepForm(){if(preset){resetForm();const p=preset;preset=null;$('#mType'
   if(!formDirty)resetForm();$('#mDate').max=ldToday()}
 ['#mDate','#mTime','#mType'].forEach(s=>$(s).addEventListener('change',()=>formDirty=true));
 function aiErr(e){const c=e&&e.code;return c==='not_granted'?'Claude wurde für diese Seite nicht freigegeben.':c==='rate_limited'?'Gerade zu viele Anfragen. Bitte gleich nochmal versuchen.':'Claude konnte nicht antworten: '+(e&&e.message||e)}
-function renderAI(){$('#aiState').textContent=!loaded?'':sample?(canImg?'Tipp: Ein scharfes, gerades Foto der Nährwerttabelle liefert die genauesten Werte. Du kannst Fotos auch später bei jedem Treffer nachreichen.':'Fotos werden in dieser Ansicht nicht unterstützt. Beschreibe das Essen oder tippe die Werte der Nährwerttabelle ab.'):'Claude ist noch nicht eingerichtet (⋮ › Claude-Zugang). Du kannst bereits gegessene Gerichte unten schnell wieder eintragen.';$('#mImg').disabled=!!sample&&!canImg}
+function renderAI(){$('#aiState').textContent=!loaded?'':sample?(canImg?'Tipp: Ein scharfes, gerades Foto der Nährwerttabelle liefert die genauesten Werte. Du kannst Fotos auch später bei jedem Treffer nachreichen.':'Fotos werden in dieser Ansicht nicht unterstützt. Beschreibe das Essen oder tippe die Werte der Nährwerttabelle ab.'):'Claude ist noch nicht eingerichtet (⋮ › Einstellungen › Claude-Zugang). Du kannst bereits gegessene Gerichte unten schnell wieder eintragen.';$('#mImg').disabled=!!sample&&!canImg}
 async function shrink(file){try{const bm=await createImageBitmap(file),sc=Math.min(1,2200/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*sc);c.height=Math.round(bm.height*sc);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',.92))}catch(e){return file}}
 $('#mImg').addEventListener('change',async e=>{for(const fl of e.target.files)imgs.push(await shrink(fl));e.target.value='';renderThumbs()});
 function renderThumbs(){$('#thumbs').innerHTML=imgs.map((b,i)=>`<button type="button" data-i="${i}" aria-label="Foto ${i+1} entfernen"><img src="${URL.createObjectURL(b)}" alt=""></button>`).join('')+(imgs.length?'<span class="small mut" style="align-self:center">Antippen zum Entfernen</span>':'')}
@@ -744,7 +764,7 @@ function normItem(x){
   if(parts.length>1){const tot=parts.reduce((s,c)=>s+c.amount,0);per100=aggPer(parts);if(!amount)amount=tot}
   return{name:String(x?.name||'Unbekanntes Lebensmittel').slice(0,120),brand:String(x?.brand||'').slice(0,80),source:String(x?.source||'Schätzung').slice(0,60),confidence:cl(+x?.confidence||0),amount:amount||100,unit:x?.unit==='ml'?'ml':'g',hint:String(x?.portion_hint||'').slice(0,140),alts:Array.isArray(x?.alternatives)?x.alternatives.slice(0,3).map(a=>String(a).slice(0,80)):[],q:String(x?.question||'').slice(0,300),seen:String(x?.read_from_image||'').slice(0,500),per100,parts:parts.length>1?parts:[],...(parts.length>1?{}:{fvl:Math.min(100,num(x?.fvl)),nova:Math.min(4,Math.round(num(x?.nova)))})}}
 async function recognize(text,images){
-  if(!sample)throw new Error('Claude ist noch nicht eingerichtet (⋮ › Claude-Zugang).');
+  if(!sample)throw new Error('Claude ist noch nicht eingerichtet (⋮ › Einstellungen › Claude-Zugang).');
   const o={modelTier:images&&images.length?'complex':'default'};if(images&&images.length)o.images=images;
   const v=await sample.json(RECPROMPT+'\n\nEingabe:\n'+text,o);
   const items=(v&&Array.isArray(v.items)?v.items:[]).map(normItem);items.dishName=String(v?.dish_name||'').slice(0,120);
@@ -829,7 +849,7 @@ $('#qSearch').addEventListener('input',renderQuick);
 $('#quick').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;const it=quickMap.get(b.dataset.k);if(!it)return;draft.push({...clean(it),parts:clean(it.parts||[]),confidence:1,alts:[],q:'',seen:''});renderDraft();toast('Hinzugefügt, bitte Menge prüfen')});
 
 /* ---------- Sättigung, Dialoge ---------- */
-function openDlg(h,cls){$('#dlg').className='dlg'+(cls?' '+cls:'');$('#dlg').innerHTML=h;$('#ovl').hidden=false;const fb=$('#dlg button');fb&&fb.focus()}
+function openDlg(h,cls){$('#dlg').className='dlg'+(cls?' '+cls:'');$('#ovl').classList.toggle('scr',cls==='screen');$('#dlg').innerHTML=h;$('#ovl').hidden=false;const fb=$('#dlg button');fb&&fb.focus()}
 function closeDlg(){$('#ovl').hidden=true;$('#dlg').innerHTML=''}
 $('#ovl').addEventListener('click',e=>{if(e.target.id==='ovl')closeDlg()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ovl').hidden)closeDlg()});
@@ -877,7 +897,7 @@ function renderProfil(){const p=S.profile||{};
   $('#welcome').innerHTML=S.profile?'':`<div class="note" style="margin-top:14px"><h2>Willkommen!</h2><p style="margin:0">Erzähl mir kurz von dir und deinen Zielen. Daraus berechne ich deinen Kalorienbedarf und deine Richtwerte für Nährstoffe nach den offiziellen Empfehlungen der DGE und WHO.</p></div>`;
   $('#pSex').value=p.sex||'m';$('#pAge').value=p.age||'';$('#pHeight').value=p.height||'';$('#pWeight').value=p.weight?fi(curWeight(),1):'';$('#pTarget').value=p.targetWeight?fi(p.targetWeight,1):'';
   $('#pGoal').value=p.goal||'halten';$('#pPal').value=String(p.pal||1.4);$('#pGoals').value=p.goals||'';$('#pHealth').value=p.health||'';$('#pKcal').value=p.kcalOverride||'';$('#pWRem').value=p.wRem||'taeglich';
-  $('#storeInfo').textContent=true?'Deine Einträge liegen nur auf diesem Gerät. Speichere regelmäßig eine Sicherung (⋮ › Sicherung speichern), damit nichts verloren geht, wenn du das Handy wechselst oder die App löschst.':mode==='db'?'Deine Einträge werden in deinem privaten Bereich dieser Seite gespeichert. Nur dein Konto kann sie lesen, auch der Ersteller der Seite nicht, und sie sind auf all deinen Geräten verfügbar.':'Achtung: Der private Online-Speicher ist in dieser Ansicht nicht erreichbar. Deine Einträge liegen nur in diesem Browser. Öffne die Seite angemeldet bei Claude, um sie dauerhaft zu speichern.';
+  $('#storeInfo').textContent=true?'Deine Einträge liegen nur auf diesem Gerät. Speichere regelmäßig eine Sicherung (⋮ › Einstellungen › Sicherung speichern), damit nichts verloren geht, wenn du das Handy wechselst oder die App löschst.':mode==='db'?'Deine Einträge werden in deinem privaten Bereich dieser Seite gespeichert. Nur dein Konto kann sie lesen, auch der Ersteller der Seite nicht, und sie sind auf all deinen Geräten verfügbar.':'Achtung: Der private Online-Speicher ist in dieser Ansicht nicht erreichbar. Deine Einträge liegen nur in diesem Browser. Öffne die Seite angemeldet bei Claude, um sie dauerhaft zu speichern.';
   renderTargets();
 }
 function renderTargets(){if(!S.profile){$('#tgtBox').innerHTML='';return}const p=S.profile,{T,bmr,tdee,pf,w,g}=targets();
@@ -888,7 +908,7 @@ function renderTargets(){if(!S.profile){$('#tgtBox').innerHTML='';return}const p
    <div class="row"><button id="goalBtn">Ziele von Claude einordnen lassen</button></div><div id="goalRes"></div></div>`;
   $('#goalBtn').onclick=evalGoals;const ra=$('#resetAdj');if(ra)ra.onclick=async()=>{const{kcalAdjust,proteinFactor,...rest}=S.profile;S.profile=rest;await put('profile',S.profile);renderProfil();toast('Anpassung zurückgesetzt')};
 }
-async function evalGoals(){const b=$('#goalBtn'),p=S.profile,{T,tdee}=targets();if(!sample){toast('Claude ist noch nicht eingerichtet (⋮ › Claude-Zugang)');return}
+async function evalGoals(){const b=$('#goalBtn'),p=S.profile,{T,tdee}=targets();if(!sample){toast('Claude ist noch nicht eingerichtet (⋮ › Einstellungen › Claude-Zugang)');return}
   b.disabled=true;b.innerHTML='<span class="spin"></span>Claude denkt nach …';
   try{const v=await sample.json(`Du bist Ernährungsfachkraft und orientierst dich an DGE, EFSA und WHO. Ordne die Ziele dieser Person ein. Antworte NUR mit JSON: {"summary":"2-4 Sätze auf Deutsch in du-Form","hints":["3 bis 5 konkrete Tipps"],"kcal_adjust":0,"protein_per_kg":0.8,"caution":"Hinweis wenn ärztliche Abklärung sinnvoll ist, sonst leer"}.
 kcal_adjust ist eine zusätzliche Anpassung in kcal zum bereits berechneten Tagesziel (zwischen -500 und 500, 0 wenn passend). protein_per_kg zwischen 0.8 und 1.8.
@@ -920,10 +940,67 @@ function setTitle(v){const T={heute:'Übersicht',erfassen:'Hinzufügen',gewicht:
     $('#dPrev').onclick=()=>{anchor=addD(anchor,-1);route()};$('#dNext').onclick=()=>{if(ymd(anchor)<ldToday()){anchor=addD(anchor,1);route()}};
     if(!isT)$('#dToday').onclick=()=>{anchor=pd(ldToday());route()}}
   else $('#ttl').innerHTML=`<h1>${T[v]||'Ernährungstagebuch'}</h1>`}
-$('#menuBtn').onclick=()=>{const on=nsOn();openDlg(`<h2 id="dlgT">Mehr</h2><div class="menu">
-  <button data-h="ns" class="${on?'on':''}" aria-pressed="${on}">Nachtschicht-Modus: ${on?'an':'aus'}<small>${on?'Der Tag läuft bis 11:30 Uhr am nächsten Morgen. Tippen zum Beenden der Nachtschicht.':'Normal endet der Tag um 4:30 Uhr. Tippen, wenn du in die Nachtschicht gehst.'}</small></button>
-  <button data-h="gewicht">Gewicht</button><button data-h="profil">Profil &amp; Ziele</button><button data-h="archiv">Wochenberichte (Archiv)</button><button data-h="key">Claude-Zugang${cfg().key?"":" einrichten"}</button><button data-h="backup">Sicherung speichern</button><button data-h="snaps">Sicherungen in der App</button><button data-h="drive">Google Drive${cfg().gOk?"":" einrichten"}</button><button data-h="import">Daten übernehmen</button></div><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="ghost" data-h="x">Schließen</button></div>`);
-  $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-h]');if(!b)return;const v=b.dataset.h;closeDlg();if(v==='daten')return $('#copyBtn').click();if(v==='key')return openKeyDlg();if(v==='backup')return backup();if(v==='snaps')return openSnaps();if(v==='drive')return openDrive();if(v==='import')return openImport();if(v==='ns')return toggleNight();if(v==='archiv')return openArchive();if(v!=='x')location.hash=v}};
+/* Symbole (Linien, eckig) */
+const IC={moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',scale:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9a4 4 0 0 1 8 0"/><path d="M12 9l1.5-2"/>',doc:'<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4-6.5 8-6.5s7 2 8 6.5"/>',copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',
+  key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',save:'<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',hist:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',cloud:'<path d="M7 18h11a4 4 0 0 0 .5-8A6 6 0 0 0 7 9a4.5 4.5 0 0 0 0 9z"/>',imp:'<path d="M12 21V9M7 14l5-5 5 5M4 3h16"/>',search:'<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/>'};
+const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="square" aria-hidden="true">${IC[k]||''}</svg>`;
+/* Design: hell, dunkel oder wie das System (pro Gerät gespeichert) */
+const THK='ernaehrungstagebuch.theme',ROOT=document.documentElement;let sysTheme=ROOT.getAttribute('data-theme')||'';
+const themePref=()=>{try{return localStorage.getItem(THK)||''}catch(e){return''}};
+const isDark=()=>{const p=themePref()||sysTheme;return p?p==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+let thBusy=false;
+function applyTheme(){const p=themePref();thBusy=true;if(p)ROOT.setAttribute('data-theme',p);else if(sysTheme)ROOT.setAttribute('data-theme',sysTheme);else ROOT.removeAttribute('data-theme');thBusy=false;
+  const m=document.getElementById('themeColor');if(m)m.setAttribute('content',isDark()?'#0f1513':'#f3f7f5')}
+function setTheme(v){try{v?localStorage.setItem(THK,v):localStorage.removeItem(THK)}catch(e){}applyTheme();rerender()}
+new MutationObserver(()=>{if(thBusy)return;const cur=ROOT.getAttribute('data-theme')||'',p=themePref();if(p&&cur!==p){sysTheme=cur;applyTheme()}else if(!p)sysTheme=cur}).observe(ROOT,{attributes:true,attributeFilter:['data-theme']});
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme)}catch(e){}
+applyTheme();
+const thLabel=()=>{const p=themePref();return(isDark()?'Dunkel':'Hell')+(p?'':' <small>· System</small>')};
+/* ⋮-Menü */
+function openMenu(){const on=nsOn(),lw=[...S.weights].sort((a,b)=>a.date<b.date?1:-1)[0],nr=(S.reports||[]).length;
+  openDlg(`<h2 id="dlgT" style="margin-top:0">Mehr</h2><div class="menu2">
+  <button class="mi${on?' on':''}" data-h="ns" role="switch" aria-checked="${on}">${ic('moon')}<span><b>Nachtschicht</b><small>${on?'An · der Tag läuft bis 11:30 Uhr':'Aus · Tageswechsel um 4:30 Uhr'}</small></span><i class="sw${on?' on':''}"></i></button>
+  <button class="mi" data-h="gewicht">${ic('scale')}<span><b>Gewicht</b><small>${lw?'Zuletzt '+f(lw.kg,1)+' kg · '+fmtD(lw.date):'Noch nichts eingetragen'}</small></span><em>›</em></button>
+  <button class="mi" data-h="archiv">${ic('doc')}<span><b>Wochenberichte</b><small>${nr?nr===1?'1 Bericht':nr+' Berichte':'Noch keine Berichte'}</small></span><em>›</em></button>
+  <button class="mi" data-h="settings">${ic('gear')}<span><b>Einstellungen</b><small>Profil, Daten und mehr</small></span><em>›</em></button></div>
+  <div class="mfoot"><button class="ghost thm" id="thmBtn" title="Tippen: hell/dunkel · lange drücken: wie System">${ic(isDark()?'moon':'sun')}<span>${thLabel()}</span></button><button class="ghost" data-h="x">Schließen</button></div>
+  <p class="small mut" style="margin:6px 0 0">Hell/Dunkel: tippen wechselt, lange drücken stellt auf System.</p>`);
+  const tb=$('#thmBtn');let lpT=0,lpDone=false;
+  const sys=()=>{lpDone=true;setTheme('');openMenu();toast('Design folgt wieder dem System')};
+  tb.addEventListener('pointerdown',()=>{lpDone=false;clearTimeout(lpT);lpT=setTimeout(sys,550)});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>tb.addEventListener(ev,()=>clearTimeout(lpT)));
+  tb.addEventListener('contextmenu',e=>{e.preventDefault();clearTimeout(lpT);if(!lpDone)sys()});
+  tb.addEventListener('click',()=>{if(lpDone){lpDone=false;return}setTheme(isDark()?'light':'dark');openMenu()});
+  $('#dlg').onclick=e=>{const b=e.target.closest('button[data-h]');if(!b)return;const v=b.dataset.h;
+    if(v==='ns')return confirmNight();if(v==='settings')return openSettings();closeDlg();if(v==='archiv')return openArchive();if(v!=='x')location.hash=v}}
+$('#menuBtn').onclick=openMenu;
+function confirmNight(){const on=nsOn(),lt=pd(ldToday());
+  openDlg(`<h2 id="dlgT" style="margin-top:0">${on?'Nachtschicht beenden?':'Nachtschicht starten?'}</h2>
+  <p>${on?'Danach wechselt der Tag wieder um 4:30 Uhr. Was du ab jetzt isst, zählt zum neuen Tag.':`${dayLabel(lt)} läuft dann bis morgen früh um 11:30 Uhr. Alles, was du bis dahin isst, zählt noch zu diesem Tag.`}</p>
+  <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="ghost" data-c="x">Abbrechen</button><button data-c="ok">${on?'Nachtschicht beenden':'Nachtschicht starten'}</button></div>`);
+  $('#dlg').onclick=e=>{const b=e.target.closest('button[data-c]');if(!b)return;closeDlg();if(b.dataset.c==='ok')toggleNight()}}
+/* Einstellungen im Vollbild mit Suche */
+const EXTRA_SETTINGS=[
+  {id:'key',ic:'key',t:'Claude-Zugang',d:()=>{const c=cfg();return c.key?'Eingerichtet'+(c.keyExp?' · Key bis '+fmtD(c.keyExp):'')+(creditLeft(c)!=null?' · noch ca. '+fUsd(creditLeft(c)):''):'Noch nicht eingerichtet'},k:'api key schlüssel modell anthropic guthaben ablauf opus sonnet claude',go:()=>openKeyDlg()},
+  {id:'drive',ic:'cloud',t:'Google Drive',d:()=>{const c=cfg();return c.gOk?'Tägliche Sicherung'+(c.gLast?' · zuletzt '+new Date(c.gLast).toLocaleDateString('de-DE',{day:'numeric',month:'short'}):''):'Noch nicht eingerichtet'},k:'backup cloud sicherung google drive automatisch',go:()=>openDrive()},
+  {id:'snaps',ic:'hist',t:'Sicherungen in der App',d:'Die letzten 4 automatischen Sicherungen, zum Zurückholen',k:'backup wiederherstellen zurückholen verlauf versionen',go:()=>openSnaps()},
+  {id:'backup',ic:'save',t:'Sicherung speichern',d:'Als Datei teilen oder herunterladen',k:'backup export datei teilen herunterladen',go:()=>backup()},
+  {id:'import',ic:'imp',t:'Daten übernehmen',d:'Aus der alten App oder einer Sicherungsdatei',k:'import einfügen wiederherstellen übertragen',go:()=>openImport()}];
+function settingsList(){return[
+  {id:'profil',ic:'user',t:'Profil & Ziele',d:'Körperdaten, Ziel, Aktivität, Kalorienziel und Wiege-Erinnerung',k:'größe alter gewicht geschlecht pal aktivität kalorien ziel gesundheit erinnerung wiegen',go:()=>{closeDlg();location.hash='profil'}},
+  {id:'design',ic:'sun',t:'Design',d:'Hell, dunkel oder wie das System',k:'dark mode dunkel hell farbe theme nacht erscheinungsbild',seg:true},
+  ...EXTRA_SETTINGS,
+  {id:'daten',ic:'copy',t:'Daten als Text kopieren',d:'Alle Einträge in die Zwischenablage, z. B. zum Übertragen',k:'export json kopieren zwischenablage daten',go:()=>{closeDlg();$('#copyBtn').click()}}]}
+const norm=x=>String(x||'').toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss');
+function openSettings(q=''){openDlg(`<div class="sin"><div class="shd"><button class="ghost ic" data-st="back" aria-label="Zurück">‹</button><h2 id="dlgT">Einstellungen</h2></div>
+  <div class="sq">${ic('search')}<input id="stQ" type="search" placeholder="Einstellungen durchsuchen" aria-label="Einstellungen durchsuchen" value="${esc(q)}" autocomplete="off"></div><div id="stList" class="menu2"></div></div>`,'screen');
+  const render=()=>{const w=norm($('#stQ').value).split(/\s+/).filter(Boolean),L=settingsList().filter(x=>w.every(t=>norm(x.t+' '+(typeof x.d==='function'?x.d():x.d)+' '+x.k).includes(t)));
+    $('#stList').innerHTML=L.length?L.map(x=>{const d=typeof x.d==='function'?x.d():x.d;if(x.seg){const p=themePref();return`<div class="srow"><div class="hd">${ic(x.ic)}<span><b>${esc(x.t)}</b><small>${esc(d)}</small></span></div><div class="stseg" role="group" aria-label="Design">${[['','System'],['light','Hell'],['dark','Dunkel']].map(([v,l])=>`<button data-th="${v}" aria-pressed="${p===v}">${l}</button>`).join('')}</div></div>`}
+      return`<button class="mi" data-st="${esc(x.id)}">${ic(x.ic)}<span><b>${esc(x.t)}</b><small>${esc(d)}</small></span><em>›</em></button>`}).join(''):'<p class="mut">Keine Einstellung gefunden.</p>'};
+  render();$('#stQ').addEventListener('input',render);
+  $('#dlg').onclick=e=>{const t=e.target.closest('button[data-th]');if(t){setTheme(t.dataset.th);openSettings($('#stQ').value);return}
+    const b=e.target.closest('button[data-st]');if(!b)return;if(b.dataset.st==='back')return openMenu();const x=settingsList().find(y=>y.id===b.dataset.st);if(x&&x.go)x.go()}}
 async function toggleNight(){if(!S.profile)return;const wasToday=ymd(anchor)>=ldToday(),bak={nightShift:S.profile.nightShift,nsFrom:S.profile.nsFrom};
   if(!nsOn()){const lt=ldToday();S.profile.nightShift=true;S.profile.nsFrom=lt;}else{S.profile.nightShift=false}
   if(!(await put('profile',S.profile))){Object.assign(S.profile,bak);return}
@@ -982,7 +1059,7 @@ function renderReport(){const el=$('#repCard');if(!el)return;const w=repWeek(),r
   if(r){el.innerHTML=`<details class="rep"><summary><div><h2 style="margin:0">Wochenbericht</h2><div class="small mut">${wkLabel(w)} · hier bis Mittwoch, danach im Archiv</div></div></summary>${repHTML(r)}</details>`;return}
   const n=w.days.filter(d=>S.meals.some(m=>m.date===d)).length;
   if(!n){el.innerHTML=`<h2>Wochenbericht</h2><p class="small mut" style="margin:0">Für ${wkLabel(w)} gibt es keine Einträge, deshalb gibt es diesmal keinen Bericht.</p>`;return}
-  el.innerHTML=`<h2>Wochenbericht</h2><p class="small mut">${wkLabel(w)} · ${n} von 7 Tagen eingetragen</p>`+(repBusy?'<p style="margin:0"><span class="spin"></span>Claude schreibt deinen Wochenbericht …</p>':sample?`<button id="repBtn">${repTried.has(w.start)?'Nochmal versuchen':'Wochenbericht erstellen'}</button>`:'<p class="small mut" style="margin:0">Claude ist noch nicht eingerichtet (⋮ › Claude-Zugang).</p>');
+  el.innerHTML=`<h2>Wochenbericht</h2><p class="small mut">${wkLabel(w)} · ${n} von 7 Tagen eingetragen</p>`+(repBusy?'<p style="margin:0"><span class="spin"></span>Claude schreibt deinen Wochenbericht …</p>':sample?`<button id="repBtn">${repTried.has(w.start)?'Nochmal versuchen':'Wochenbericht erstellen'}</button>`:'<p class="small mut" style="margin:0">Claude ist noch nicht eingerichtet (⋮ › Einstellungen › Claude-Zugang).</p>');
   if(!repBusy&&sample&&!repTried.has(w.start))genReport(w)}
 $('#repCard').addEventListener('click',e=>{if(e.target.closest('#repBtn'))genReport(repWeek())});
 function openArchive(){const w=repWeek(),cur=w.show?'r-'+w.start:'',list=(S.reports||[]).filter(x=>x.id!==cur).sort((a,b)=>a.start<b.start?1:-1);
@@ -1016,7 +1093,7 @@ function mkSample(){const c=cfg();if(!c.key||!window.Anthropic)return null;
   const client=new window.Anthropic({apiKey:c.key,dangerouslyAllowBrowser:true,maxRetries:2});
   const ask=async(prompt,o={})=>{const content=[];for(const im of o.images||[])content.push({type:'image',source:{type:'base64',media_type:im.type&&/^image\/(jpeg|png|webp|gif)$/.test(im.type)?im.type:'image/jpeg',data:await b64(im)}});content.push({type:'text',text:prompt});
     let r;try{r=await client.beta.messages.create({model:c.model||'claude-opus-5-5',max_tokens:16000,betas:['server-side-fallback-2026-07-01'],fallbacks:'default',output_config:{effort:o.modelTier==='complex'?'medium':'low'},messages:[{role:'user',content}]})}
-    catch(e){const st=e&&e.status,msg=String(e&&e.message||e),err=new Error(st===401?(cfg().keyExp&&cfg().keyExp<=ymd(new Date())?'Dein API-Key ist abgelaufen. Erstelle unter console.anthropic.com einen neuen und trag ihn unter ⋮ › Claude-Zugang ein.':'Der API-Key ist ungültig oder abgelaufen. Prüfe ihn unter ⋮ › Claude-Zugang.'):st===429?'Gerade zu viele Anfragen.':/credit balance/i.test(msg)?'Auf deinem Anthropic-Konto ist kein Guthaben mehr. Lade es unter console.anthropic.com auf.':st===529||st===503?'Claude ist gerade überlastet. Bitte gleich nochmal versuchen.':!st?'Keine Verbindung. Bist du online?':msg);err.code=st===429?'rate_limited':'';throw err}
+    catch(e){const st=e&&e.status,msg=String(e&&e.message||e),err=new Error(st===401?(cfg().keyExp&&cfg().keyExp<=ymd(new Date())?'Dein API-Key ist abgelaufen. Erstelle unter console.anthropic.com einen neuen und trag ihn unter ⋮ › Einstellungen › Claude-Zugang ein.':'Der API-Key ist ungültig oder abgelaufen. Prüfe ihn unter ⋮ › Einstellungen › Claude-Zugang.'):st===429?'Gerade zu viele Anfragen.':/credit balance/i.test(msg)?'Auf deinem Anthropic-Konto ist kein Guthaben mehr. Lade es unter console.anthropic.com auf.':st===529||st===503?'Claude ist gerade überlastet. Bitte gleich nochmal versuchen.':!st?'Keine Verbindung. Bist du online?':msg);err.code=st===429?'rate_limited':'';throw err}
     trackCost(r);
     if(r.stop_reason==='refusal')throw new Error('Claude hat diese Anfrage abgelehnt.');
     return(r.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('').trim()};
@@ -1055,7 +1132,7 @@ function importData(o){if(!o||typeof o!=='object'||(!o.profile&&!COLLS.some(c=>A
   for(const c of COLLS){S[c]=S[c]||[];const have=new Set(S[c].map(x=>x.id));for(const x of Array.isArray(o[c])?o[c]:[]){if(x&&x.id&&!have.has(x.id)){S[c].push(x);have.add(x.id);n++}}}
   try{lsPut()}catch(e){S=bak;throw new Error('Auf dem Gerät ist nicht genug Platz.')}return n}
 function openImport(){openDlg(`<h2 id="dlgT" style="margin-top:0">Daten übernehmen</h2>
-  <p class="small mut">Füge die Daten ein, die du in der alten App unter ⋮ › Daten kopieren kopiert hast, oder wähle eine Sicherungsdatei. Vorhandene Einträge bleiben erhalten, doppelte werden übersprungen.</p>
+  <p class="small mut">Füge die Daten ein, die du in der alten App kopiert hast, oder wähle eine Sicherungsdatei. Vorhandene Einträge bleiben erhalten, doppelte werden übersprungen.</p>
   <label>Daten<textarea id="iTxt" rows="5" placeholder="Hier einfügen"></textarea></label>
   <label style="margin-top:10px">oder Sicherungsdatei<input type="file" id="iFile" accept=".json,application/json,text/plain"></label>
   <p id="iMsg" class="small" style="min-height:1.5em;margin:10px 0 0"></p>
