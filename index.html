@@ -1470,9 +1470,12 @@ function openMenu(){const on=nsOn(),lw=[...S.weights].sort((a,b)=>a.date<b.date?
   $('#dlg').onclick=e=>{const b=e.target.closest('button[data-h]');if(!b)return;const v=b.dataset.h;
     if(v==='ns')return confirmNight();if(v==='settings')return openSettings();if(v==='archiv')return openArchive();if(v==='rezepte')return openRecipes();if(v==='x')return closeAll();nav(v)}}
 $('#menuBtn').onclick=openMenu;
+/* vor 4:30 Uhr gehört die Uhrzeit noch zum Vortag (Kalender: gestern) */
+const nsEarly=()=>{const n=new Date();return n.getHours()+n.getMinutes()/60<DAY_H};
+const longD=d=>DN[d.getDay()]+', '+d.getDate()+'. '+MN[d.getMonth()];
 function confirmNight(){const on=nsOn(),lt=pd(ldToday());
   openDlg(`<h2 id="dlgT" style="margin-top:0">${on?'Nachtschicht beenden?':'Nachtschicht starten?'}</h2>
-  <p>${on?(new Date().getHours()+new Date().getMinutes()/60<DAY_H?`Danach wechselt der Tag wieder um 4:30 Uhr. Bis dahin zählt alles noch zu ${dayLabel(pd(ymd(new Date(Date.now()-DAY_H*3600e3))))}, der neue Tag beginnt um 4:30 Uhr.`:'Danach wechselt der Tag wieder um 4:30 Uhr. Was du ab jetzt isst, zählt zum neuen Tag.'):`${dayLabel(lt)} läuft dann bis ${ymd(addD(lt,1))===ymd(new Date())?'heute':'morgen früh'} um 11:30 Uhr. Alles, was du bis dahin isst, zählt noch zu diesem Tag.`}</p>
+  <p>${on?(nsEarly()?`Einträge bis 4:30 Uhr zählen dann noch zu gestern (${longD(pd(ldToday()))}), danach beginnt der neue Tag.`:'Ab jetzt zählt alles zu heute. Der Tag wechselt dann wieder um 4:30 Uhr.'):(nsEarly()?`Einträge bis heute 11:30 Uhr zählen dann noch zu gestern (${longD(lt)}).`:`Einträge bis morgen früh 11:30 Uhr zählen dann noch zu heute (${longD(lt)}).`)}</p>
   <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="ghost" data-c="x">Abbrechen</button><button data-c="ok">${on?'Nachtschicht beenden':'Nachtschicht starten'}</button></div>`);
   $('#dlg').onclick=e=>{const b=e.target.closest('button[data-c]');if(!b)return;closeDlg();if(b.dataset.c==='ok')toggleNight()}}
 /* Einstellungen im Vollbild mit Suche */
@@ -1501,12 +1504,12 @@ async function toggleNight(){if(!S.profile)return;const wasToday=ymd(anchor)>=ld
   if(!nsOn()){const lt=ldToday();S.profile.nightShift=true;S.profile.nsFrom=lt;}else{S.profile.nightShift=false}
   if(!(await put('profile',S.profile))){Object.assign(S.profile,bak);return}
   if(wasToday)anchor=pd(ldToday());rerender();
-  if(nsOn()){const end=addD(pd(ldToday()),1);toast(`Nachtschicht an: ${dayLabel(pd(ldToday()))} läuft bis ${ymd(end)===ymd(new Date())?'heute':'morgen'} 11:30 Uhr`)}
-  else toast(new Date().getHours()+new Date().getMinutes()/60<DAY_H?'Nachtschicht beendet: Der neue Tag beginnt um 4:30 Uhr':`Nachtschicht beendet: ${dayLabel(pd(ldToday()))} zählt jetzt als Tag, Tageswechsel wieder um 4:30 Uhr`)}
+  if(nsOn())toast(nsEarly()?'Nachtschicht an: Einträge bis heute 11:30 Uhr zählen noch zu gestern':'Nachtschicht an: Einträge bis morgen früh 11:30 Uhr zählen noch zu heute');
+  else toast(nsEarly()?'Nachtschicht beendet: Einträge bis 4:30 Uhr zählen noch zu gestern, dann beginnt der neue Tag':'Nachtschicht beendet: Ab jetzt zählt alles zu heute, Tageswechsel wieder um 4:30 Uhr')}
 /* Morgens nach 11:30 einmal pro Tag nachfragen, ob die Nachtschicht weiterläuft (ohne Antwort bleibt sie an) */
 async function nsCheck(){if(!loaded||!nsOn()||!S.profile)return;const now=new Date(),td=ymd(now);if(now.getHours()+now.getMinutes()/60<NS_H||(S.profile.nsFrom||'')>=td||S.profile.nsAsk===td||!$('#ovl').hidden)return;
   S.profile.nsAsk=td;await put('profile',S.profile);
-  openDlg(`<h2 id="dlgT" style="margin-top:0">Nachtschicht weiter?</h2><p>Die Nachtschicht ist seit ${pd(S.profile.nsFrom).getDate()}. ${MN[pd(S.profile.nsFrom).getMonth()]} an. Läuft sie weiter? Dann zählt heute wieder bis morgen früh 11:30 Uhr.</p>
+  openDlg(`<h2 id="dlgT" style="margin-top:0">Nachtschicht weiter?</h2><p>Die Nachtschicht ist seit ${pd(S.profile.nsFrom).getDate()}. ${MN[pd(S.profile.nsFrom).getMonth()]} an. Läuft sie weiter? Dann zählen Einträge bis morgen früh 11:30 Uhr noch zu heute.</p>
    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="ghost" data-c="off">Beenden</button><button class="pri" data-c="on">Ja, weiter</button></div>`);
   $('#dlg').onclick=e=>{const b=e.target.closest('button[data-c]');if(!b)return;closeDlg();if(b.dataset.c==='off')toggleNight()}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(nsCheck,600)});
