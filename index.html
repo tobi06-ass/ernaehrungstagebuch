@@ -1017,23 +1017,34 @@ function mkSample(){const c=cfg();if(!c.key||!window.Anthropic)return null;
   const ask=async(prompt,o={})=>{const content=[];for(const im of o.images||[])content.push({type:'image',source:{type:'base64',media_type:im.type&&/^image\/(jpeg|png|webp|gif)$/.test(im.type)?im.type:'image/jpeg',data:await b64(im)}});content.push({type:'text',text:prompt});
     let r;try{r=await client.beta.messages.create({model:c.model||'claude-opus-5-5',max_tokens:16000,betas:['server-side-fallback-2026-07-01'],fallbacks:'default',output_config:{effort:o.modelTier==='complex'?'medium':'low'},messages:[{role:'user',content}]})}
     catch(e){const st=e&&e.status,msg=String(e&&e.message||e),err=new Error(st===401?'Der API-Key ist ungültig. Prüfe ihn unter ⋮ › Claude-Zugang.':st===429?'Gerade zu viele Anfragen.':/credit balance/i.test(msg)?'Auf deinem Anthropic-Konto ist kein Guthaben mehr. Lade es unter console.anthropic.com auf.':st===529||st===503?'Claude ist gerade überlastet. Bitte gleich nochmal versuchen.':!st?'Keine Verbindung. Bist du online?':msg);err.code=st===429?'rate_limited':'';throw err}
+    trackCost(r);
     if(r.stop_reason==='refusal')throw new Error('Claude hat diese Anfrage abgelehnt.');
     return(r.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('').trim()};
   const fn=async(prompt,o)=>({text:await ask(prompt,o)});
   fn.json=async(prompt,o)=>parseJSON(await ask(prompt+'\n\nGib ausschließlich das JSON-Objekt zurück, ohne Text davor oder danach und ohne Code-Block.',o));
   fn.limits=async()=>({images:true});return fn}
+/* Guthaben-Schätzung: Preise pro 1 Mio. Tokens (Eingabe, Ausgabe) */
+const PRICE={'claude-opus-5-5':[4,20],'claude-sonnet-5-5':[2,10]};
+function trackCost(r){try{const u=r.usage||{},p=PRICE[r.model]||PRICE[cfg().model||'claude-opus-5-5']||[4,20];
+  const usd=((u.input_tokens||0)+(u.cache_creation_input_tokens||0)*1.25+(u.cache_read_input_tokens||0)*.1)*p[0]/1e6+(u.output_tokens||0)*p[1]/1e6;
+  const c=cfg(),was=creditLeft(c);c.spent=(c.spent||0)+usd;setCfg(c);const now=creditLeft(c);
+  if(was!=null&&was>=1&&now<1)setTimeout(()=>toast('Dein Claude-Guthaben ist fast aufgebraucht: noch etwa '+fUsd(now)),400)}catch(e){}}
+const creditLeft=(c=cfg())=>c.credit>0?c.credit-(c.spent||0):null;
+const fUsd=v=>Math.max(0,v).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' $';
 function aiReady(){sample=mkSample();canImg=!!sample;renderAI();rerender()}
 function openKeyDlg(){const c=cfg();openDlg(`<h2 id="dlgT" style="margin-top:0">Claude-Zugang</h2>
   <p class="small mut">Für die Erkennung von Essen, Fotos und für Berichte nutzt die App deinen eigenen Anthropic-API-Key. Er bleibt nur auf diesem Gerät gespeichert und ist nicht in Sicherungen enthalten. Einen Key bekommst du unter <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.</p>
   <label>API-Key<input id="kKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…" value="${esc(c.key||'')}"></label>
   <label style="margin-top:12px">Modell<select id="kModel">${Object.entries(MODELS).map(([k,v])=>`<option value="${k}"${k===(c.model||'claude-opus-5-5')?' selected':''}>${v}</option>`).join('')}</select></label>
+  <label style="margin-top:12px">Aufgeladenes Guthaben in $ (für die Erinnerung unter 1 $)<input id="kCredit" inputmode="decimal" placeholder="z. B. 5" value="${c.credit?String(c.credit).replace('.',','):''}"></label>
+  ${creditLeft(c)!=null?`<p class="small mut" style="margin:6px 0 0">Geschätzt noch ${fUsd(creditLeft(c))} übrig. Den genauen Stand siehst du unter console.anthropic.com › Billing.</p>`:''}
   <p id="kMsg" class="small" style="min-height:1.5em;margin:10px 0 0"></p>
   <div class="row" style="margin-top:12px;justify-content:flex-end;gap:8px">${c.key?'<button class="ghost" data-k="rm">Key entfernen</button>':''}<button class="ghost" data-k="x">Abbrechen</button><button data-k="ok">Speichern und testen</button></div>`);
   $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-k]');if(!b)return;const k=b.dataset.k;
     if(k==='x')return closeDlg();
     if(k==='rm'){const n=cfg();delete n.key;setCfg(n);closeDlg();aiReady();toast('API-Key entfernt');return}
     const key=$('#kKey').value.trim();if(!/^sk-ant-/.test(key)){$('#kMsg').textContent='Der Key beginnt mit „sk-ant-“.';return}
-    setCfg({...cfg(),key,model:$('#kModel').value});const s1=mkSample();b.disabled=true;$('#kMsg').innerHTML='<span class="spin"></span>Verbindung wird getestet …';
+    const cr=num($('#kCredit').value),old=cfg();setCfg({...old,key,model:$('#kModel').value,...(cr!==(old.credit||0)?{credit:cr||0,spent:0}:{})});const s1=mkSample();b.disabled=true;$('#kMsg').innerHTML='<span class="spin"></span>Verbindung wird getestet …';
     try{await s1('Antworte nur mit dem Wort OK.');closeDlg();aiReady();toast('Claude ist eingerichtet')}
     catch(err){$('#kMsg').textContent=err.message||String(err);b.disabled=false;aiReady()}}}
 const COLLS=['meals','weights','water','tips','reports'];
@@ -1059,6 +1070,7 @@ async function backup(){const txt=JSON.stringify(S),name='ernaehrungstagebuch-'+
 function pwaNote(){const c=cfg(),days=c.lastBackup?Math.floor((Date.now()-c.lastBackup)/864e5):null;
   if(!S.meals.length&&!S.weights.length)return`<div class="note pwaNote"><b>Willkommen in der App.</b> Hast du schon Einträge aus der alten Version? Dann übernimm sie mit einem Tipp.<br><button data-pwa="import">Daten übernehmen</button></div>`;
   if(!c.key)return`<div class="warnbox pwaNote">Für die Erkennung von Essen und Fotos braucht die App deinen Anthropic-API-Key.<br><button data-pwa="key">Claude-Zugang einrichten</button></div>`;
+  const left=creditLeft(c);if(left!=null&&left<1)return`<div class="warnbox pwaNote">Dein Claude-Guthaben ist fast aufgebraucht (geschätzt noch ${fUsd(left)}). Lade es unter <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener">console.anthropic.com</a> auf und trag den neuen Betrag hier ein.<br><button data-pwa="key">Guthaben eintragen</button></div>`;
   if(S.meals.length>=3&&(days==null||days>=7))return`<div class="warnbox pwaNote">${days==null?'Du hast noch keine Sicherung gespeichert.':'Deine letzte Sicherung ist '+days+' Tage alt.'} Deine Daten liegen nur auf diesem Handy.<br><button data-pwa="backup">Sicherung speichern</button></div>`;
   return''}
 $('#localWarn').addEventListener('click',e=>{const b=e.target.closest('[data-pwa]');if(!b)return;const a=b.dataset.pwa;if(a==='import')openImport();if(a==='key')openKeyDlg();if(a==='backup')backup()});
