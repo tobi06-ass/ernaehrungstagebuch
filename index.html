@@ -788,7 +788,7 @@ function dishOpts(m,i){const it=m.items[i];if(!it)return;
   $('#dlg [data-o=ok]').focus();
   $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-o]');if(!b)return;const o=b.dataset.o;
     if(o==='x')return closeDlg();
-    if(o==='split'){closeDlg();m.items.splice(i,1,...splitDish(it));await put('meals',m);rerender();toast('Aufgeteilt');return}
+    if(o==='split'){closeDlg();learnSplit(it);m.items.splice(i,1,...splitDish(it));await put('meals',m);rerender();toast('Aufgeteilt');return}
     if(o==='rm'){closeDlg();
       if(m.items.length<2){S.meals=S.meals.filter(x=>x!==m);await del('meals',m.id);rerender();toast('„'+it.name+'“ gelöscht',async()=>{S.meals.push(m);await put('meals',m);rerender()})}
       else{m.items.splice(i,1);await put('meals',m);rerender();toast('„'+it.name+'“ entfernt',async()=>{m.items.splice(i,0,it);await put('meals',m);rerender()})}return}
@@ -940,7 +940,7 @@ function combineDlg(m){openDlg(`<h2 id="dlgT">Zu einem Gericht zusammenfassen</h
   $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-a]');if(!b)return;if(b.dataset.a==='n'){closeDlg();return}
     const idx=[...$('#dlg').querySelectorAll('input[type=checkbox]:checked')].map(c=>+c.dataset.i),name=$('#cName').value.trim();
     if(idx.length<2){toast('Bitte mindestens zwei Bestandteile wählen');return}if(!name){toast('Bitte einen Namen eingeben');$('#cName').focus();return}
-    const{alts:_a,q:_q,confidence:_c,seen:_s,...dish}=makeDish(name.slice(0,120),idx.map(i=>m.items[i]));
+    learnCombine(name.slice(0,120),idx.map(i=>m.items[i]));const{alts:_a,q:_q,confidence:_c,seen:_s,...dish}=makeDish(name.slice(0,120),idx.map(i=>m.items[i]));
     const rest=m.items.filter((_,i)=>!idx.includes(i));m.items=[...rest.slice(0,Math.min(...idx)),dish,...rest.slice(Math.min(...idx))];
     closeDlg();await put('meals',m);rerender();toast('Zu „'+dish.name+'“ zusammengefasst')}}
 const DEF_H={'Frühstück':8,'Mittagessen':12.5,'Abendessen':19,'Snack':16};
@@ -981,7 +981,7 @@ const PER='{"kcal":0,"protein":0,"fat":0,"satfat":0,"carbs":0,"sugar":0,"fiber":
 const RECPROMPT=`Du bist die Lebensmittel-Erkennung eines deutschen Ernährungstagebuchs. Erkenne, was gegessen oder getrunken wurde (Freitext, Produktnamen, Barcode-Nummer, Fotos von Produkten, Tellern, Verpackungen, Nährwerttabellen, Rezepten, Speisekarten).
 Gerichte:
 - Ein zusammengesetztes Gericht (Suppe, Eintopf, Salat, Bowl, Auflauf, Pizza, Burger, belegtes Brot, Müsli mit Milch, Rezept, Restaurantgericht) ist EIN Eintrag. Sein Name beschreibt das Gericht als Ganzes, so wie es auf einer Speisekarte stünde (z. B. "Gemüsebrühe mit Einlage", "Hühnersuppe mit Nudeln", "Käsebrot"), nie nur eine einzelne Zutat. Das gilt auch, wenn die Person die Bestandteile einzeln aufzählt (z. B. "Brühe, Karotten, Nudeln, Erbsen" ist eine Suppe). Die Zutaten stehen in "components", jeweils mit Menge in g in der gegessenen Portion und Nährwerten pro 100 g.
-- Ordne jeden Eintrag in "items" mit "dish" einem Gericht zu (Name wie auf einer Speisekarte). Was zusammen als ein Gericht gegessen wird, bekommt denselben "dish" (z. B. Geschnetzeltes + Knödel + Soße → "Geschnetzeltes mit Knödeln"; Brot + Butter + Käse → "Käsebrot"). Eigenständige Speisen bekommen jeweils einen eigenen "dish" und bleiben getrennte Gerichte derselben Mahlzeit, z. B. Vorspeise, Hauptgericht, Beilagensalat in eigener Schüssel, Nachtisch, ein Stück Obst, ein Riegel. Halte dich dabei genau an die Formulierung der Person: Neue Zeilen, Aufzählungen von eigenständigen Speisen, "und dazu", "danach", "außerdem", "als Nachtisch" trennen Gerichte; "mit" oder eine Aufzählung von Zutaten eines Gerichts verbindet sie. Fasse niemals verschiedene Speisen zu einem Gericht zusammen, nur weil sie in einer Eingabe stehen, und zerlege umgekehrt kein Gericht in Einzelzutaten. "dish_name" ist nur der Name, falls alles zusammen genau ein Gericht ist, sonst leer. Getränke (Kaffee, Saft, Softdrinks, Bier, Milch zum Trinken …) sind immer eigene Einträge mit "unit":"ml" und zählen nicht zum dish_name.
+- Ordne jeden Eintrag in "items" mit "dish" einem Gericht zu (Name wie auf einer Speisekarte). Was zusammen als ein Gericht gegessen wird, bekommt denselben "dish" (z. B. Geschnetzeltes + Knödel + Soße → "Geschnetzeltes mit Knödeln"; Brot + Butter + Käse → "Käsebrot"). Eigenständige Speisen bekommen jeweils einen eigenen "dish" und bleiben getrennte Gerichte derselben Mahlzeit, z. B. Vorspeise, Hauptgericht, Beilagensalat in eigener Schüssel, Nachtisch, ein Stück Obst, ein Riegel. Halte dich dabei genau an die Formulierung der Person: Neue Zeilen, Aufzählungen von eigenständigen Speisen, "und dazu", "danach", "außerdem", "als Nachtisch" trennen Gerichte; "mit" oder eine Aufzählung von Zutaten eines Gerichts verbindet sie. Mehrere gleichartige, aber eigenständige Speisen sind ebenfalls getrennte Gerichte und keine Beilagen zueinander, z. B. ein Käse-Sandwich und ein Nutella-Sandwich, zwei Brote mit verschiedenem Belag, ein Stück Kuchen und ein Apfel. Fasse niemals verschiedene Speisen zu einem Gericht zusammen, nur weil sie in einer Eingabe stehen, und zerlege umgekehrt kein Gericht in Einzelzutaten. "dish_name" ist nur der Name, falls alles zusammen genau ein Gericht ist, sonst leer. Getränke (Kaffee, Saft, Softdrinks, Bier, Milch zum Trinken …) sind immer eigene Einträge mit "unit":"ml" und zählen nicht zum dish_name.
 - Einzelne Produkte haben keine components.
 Fotos:
 - Lies eine sichtbare Nährwerttabelle sorgfältig Zeile für Zeile. Nimm die Spalte "pro 100 g" bzw. "pro 100 ml", nicht "pro Portion". Komma ist Dezimaltrennzeichen. Bei "1550 kJ / 370 kcal" gilt 370 kcal. Übernimm die gelesenen Werte exakt (source "Nährwerttabelle (Foto)") und fasse in "read_from_image" kurz zusammen, was du gelesen hast (Produktname, Marke, Packungsgröße, Werte). Ist etwas unscharf oder abgeschnitten, sag es in "question".
@@ -1002,10 +1002,15 @@ function normItem(x){
   return{dish:String(x?.dish||'').slice(0,120),name:String(x?.name||'Unbekanntes Lebensmittel').slice(0,120),brand:String(x?.brand||'').slice(0,80),source:String(x?.source||'Schätzung').slice(0,60),confidence:cl(+x?.confidence||0),amount:amount||100,unit:x?.unit==='ml'?'ml':'g',hint:String(x?.portion_hint||'').slice(0,140),alts:Array.isArray(x?.alternatives)?x.alternatives.slice(0,3).map(a=>String(a).slice(0,80)):[],q:String(x?.question||'').slice(0,300),seen:String(x?.read_from_image||'').slice(0,500),per100,parts:parts.length>1?parts:[],...(parts.length>1?{}:{fvl:Math.min(100,num(x?.fvl)),nova:Math.min(4,Math.round(num(x?.nova)))})}}
 function normIntake(x){const nut={};const p=x?.per_unit||{};ALLK().forEach(k=>{const v=parseFloat(String(p[k]??'').replace(',','.'));if(isFinite(v)&&v>0)nut[k]=v});
   return{kind:x?.kind==='medication'?'med':'supp',name:String(x?.name||'').slice(0,120),brand:String(x?.brand||'').slice(0,80),dose:num(x?.dose)||1,unit:String(x?.unit||'Stück').slice(0,30),nut:x?.kind==='medication'?{}:nut,note:String(x?.note||'').slice(0,240)}}
+/* Aus Korrekturen lernen: Aufteilen und Zusammenfassen merken (im Profil, letzte 20) */
+async function learn(note){if(!S.profile)return;const l=(S.profile.learn||[]).filter(x=>x!==note);l.push(note);S.profile.learn=l.slice(-20);try{await put('profile',S.profile)}catch(e){}}
+const learnSplit=it=>it.parts&&it.parts.length>1&&learn(`Getrennt: „${it.name}“ waren eigenständige Gerichte (${it.parts.map(c=>'„'+c.name+'“').join(', ')}) und gehören nicht zu einem Gericht zusammen.`);
+const learnCombine=(name,sel)=>sel.length>1&&learn(`Zusammen: ${sel.map(x=>'„'+x.name+'“').join(', ')} gehören als ein Gericht „${name}“ zusammen.`);
+const learnText=()=>(S.profile?.learn||[]).length?`\n\nSo hat die Person frühere Erkennungen korrigiert. Richte dich bei ähnlichen Eingaben danach:\n- ${S.profile.learn.join('\n- ')}`:'';
 async function recognize(text,images){
   if(!sample)throw new Error('Claude ist noch nicht eingerichtet (⋮ › Einstellungen › Claude-Zugang).');
   const o={modelTier:images&&images.length?'complex':'default'};if(images&&images.length)o.images=images;
-  const v=await sample.json(RECPROMPT+'\n\nEingabe:\n'+text,o);
+  const v=await sample.json(RECPROMPT+learnText()+'\n\nEingabe:\n'+text,o);
   const items=(v&&Array.isArray(v.items)?v.items:[]).map(normItem);items.dishName=String(v?.dish_name||'').slice(0,120);
   items.intake=(v&&Array.isArray(v.intake)?v.intake:[]).slice(0,10).map(normIntake).filter(x=>x.name);
   if(!items.length&&!items.intake.length)throw new Error('Nichts erkannt. Beschreibe es bitte genauer.');
@@ -1073,7 +1078,7 @@ $('#draft').addEventListener('click',e=>{const b=e.target.closest('button[data-a
   if(b.dataset.act==='inkind'){const x=draftIn[i];x.kind=x.kind==='med'?'supp':'med';if(x.kind==='med')x.nut={};renderDraft()}});
 $('#draft').addEventListener('click',async e=>{const b=e.target.closest('button[data-act]');if(!b||b.closest('.dcard[data-in]'))return;const a=b.dataset.act,card=b.closest('.dcard'),i=card?+card.dataset.i:-1;
   if(a==='rm'){draft.splice(i,1);renderDraft()}
-  if(a==='split'){draft.splice(i,1,...splitDish(draft[i]).map(x=>({...x,confidence:1,alts:[],q:'',seen:''})));renderDraft()}
+  if(a==='split'){learnSplit(draft[i]);draft.splice(i,1,...splitDish(draft[i]).map(x=>({...x,confidence:1,alts:[],q:'',seen:''})));renderDraft()}
   if(a==='clear'){draft=[];draftIn=[];draftInput='';renderDraft()}
   if(a==='save')saveMeal();
   if(a==='alt'||a==='fix'){const it=draft[i],q=a==='alt'?it.alts[+b.dataset.j]:card.querySelector('[data-f=fix]').value.trim();if(!q)return;
