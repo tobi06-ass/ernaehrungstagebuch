@@ -657,12 +657,13 @@ function renderWaterSum(days){const today=ldToday();
   if(days.length===1){const t=wTot(days[0]);$('#waterSum').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Wasser</h2><span class="small mut">Ziel mind. 1,5 L</span></div><div class="big" style="margin-top:6px">${fL(t)} <small>/ 1,5 L</small></div><div class="wbar"><i style="width:${Math.min(100,t/W_GOAL*100).toFixed(1)}%"></i></div>`;return}
   const v=days.filter(x=>x<today),vals=v.map(wTot),n=vals.filter(x=>x>0).length,avg=n?vals.reduce((a,b)=>a+b,0)/n:0,ok=vals.filter(x=>x>=W_GOAL).length;
   $('#waterSum').innerHTML=`<h2>Wasser</h2><div class="big">${fL(avg)} <small>Ø pro Tag</small></div><div class="wbar"><i style="width:${Math.min(100,avg/W_GOAL*100).toFixed(1)}%"></i></div><p class="small mut" style="margin:8px 0 0">An ${ok} von ${v.length} abgeschlossenen Tagen mindestens 1,5 L getrunken (Empfehlung der DGE).</p>`}
-/* ---------- Schritte ---------- */
+/* ---------- Schritte (abgeschaltet, Tobi 09.12.; Daten bleiben erhalten) ---------- */
+const STEPS_ON=false;
 const stepsOf=d=>{const x=(S.steps||[]).find(y=>y.date===d);return x?+x.steps||0:null};
 const stepBase=p=>Math.max(0,Math.round(((+p.pal||1.4)-1.2)/.2*3000+2000)); /* im Aktivitätsfaktor schon enthaltene Schritte */
-function stepBonus(d,p=S.profile||{},w=curWeight(),h=+p.height||175){const st=stepsOf(d);if(!st)return 0;const extra=st-stepBase(p);if(extra<=0)return 0;
+function stepBonus(d,p=S.profile||{},w=curWeight(),h=+p.height||175){if(!STEPS_ON)return 0;const st=stepsOf(d);if(!st)return 0;const extra=st-stepBase(p);if(extra<=0)return 0;
   return Math.round(.5*w*extra*.415*h/100/1000)} /* ca. 0,5 kcal pro kg und km, Schrittlänge 41,5 % der Größe */
-function renderStepsDay(d){const st=stepsOf(d),b=stepBonus(d),base=stepBase(S.profile||{}),src=(S.steps||[]).find(y=>y.date===d)?.src;
+function renderStepsDay(d){$('#stepsCard').hidden=!STEPS_ON;if(!STEPS_ON)return;const st=stepsOf(d),b=stepBonus(d),base=stepBase(S.profile||{}),src=(S.steps||[]).find(y=>y.date===d)?.src;
   $('#stepsCard').innerHTML=`<div class="row" style="justify-content:space-between;align-items:center;gap:10px"><div><h2 style="margin:0">Schritte</h2>
    <div class="small mut" style="margin-top:2px">${st==null?'Noch nichts eingetragen':b>0?`≈ +${f(b)} kcal mehr Spielraum heute`:`bis ${f(base)} Schritte steckt schon im Kalorienziel`}${src==='hc'?' · automatisch':''}</div></div>
    <div style="display:flex;align-items:center;gap:10px"><b class="big" style="font-size:24px">${st==null?'–':f(st)}</b><button class="wbtn" data-st="edit">${st==null?'Eintragen':'Ändern'}</button></div></div>`}
