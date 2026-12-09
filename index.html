@@ -802,28 +802,28 @@ function pgClean(sec){['position','margin','left','width','top','height','overfl
 function pgTitleClean(st){if(st.ghost)st.ghost.remove();st.ghost=null;const tt=$('#ttl');tt.style.transform=tt.style.transition=tt.style.opacity='';$('header.top').style.overflow=''}
 function pgEnd(st,commit){const W=innerWidth;pgSet(st,commit?(st.dir>0?W:-W):0,true);
   setTimeout(()=>{const c=$('#v-'+st.from);pgTitleClean(st);if(commit){c.hidden=true;pgClean(c);pgClean(st.sec);scrollTo(0,0);nav(st.to)}else{st.sec.hidden=true;pgClean(st.sec);pgClean(c);setTitle(st.from)}},300)}
-function swipePager(from,left,right){const vh=$('#v-'+from);let st=null;
-  vh.addEventListener('touchstart',e=>{const t=e.touches[0];st=null;if(e.touches.length>1||!$('#ovl').hidden||vh.hidden)return;
+function swipePager(from,left,right){const vh=$('#v-'+from),area=document;let st=null;
+  area.addEventListener('touchstart',e=>{const t=e.touches[0];st=null;if(e.touches.length>1||!$('#ovl').hidden||vh.hidden||e.target.closest('header.top,#nav,#ovl,#toast'))return;
     if(t.clientX<30||t.clientX>innerWidth-30)return; /* Ränder gehören der Zurück-Geste */
-    let el=e.target;while(el&&el!==vh){if(el.scrollWidth>el.clientWidth+4&&/(auto|scroll)/.test(getComputedStyle(el).overflowX))return;el=el.parentElement}
+    let el=e.target;while(el&&el!==document.body){if(el.scrollWidth>el.clientWidth+4&&/(auto|scroll)/.test(getComputedStyle(el).overflowX))return;el=el.parentElement}
     st={x:t.clientX,y:t.clientY,t:Date.now(),lock:null,from}},{passive:true});
-  vh.addEventListener('touchmove',e=>{if(!st)return;const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
+  area.addEventListener('touchmove',e=>{if(!st)return;const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
     if(!st.lock&&(Math.abs(dx)>12||Math.abs(dy)>12)){const tgt=dx<0?left:right;st.lock=tgt&&Math.abs(dx)>Math.abs(dy)*1.8?'x':'y';st.dir=dx<0?-1:1;st.to=tgt}
     if(st.lock==='y'){st=null;return}if(st.lock!=='x')return;
     const d=st.dir<0?Math.min(0,dx):Math.max(0,dx);
     if(st.to==='cal'){if(!st.open){st.open=true;openCal();calSet(innerWidth,false)}calSet(innerWidth+d,false)}
     else if(st.to.startsWith('day')){if(dayBusy){st=null;return}daySet(st.to==='dayNext'&&!dayNextOk()?d*.25:d,false)}
     else{if(!st.sec)st.sec=pgPrep(st);pgSet(st,d,false)}},{passive:true});
-  vh.addEventListener('touchend',e=>{if(!st||st.lock!=='x'){st=null;return}const t=e.changedTouches[0],dx=t.clientX-st.x,ad=Math.abs(dx),v=ad/Math.max(1,Date.now()-st.t),
+  area.addEventListener('touchend',e=>{if(!st||st.lock!=='x'){st=null;return}const t=e.changedTouches[0],dx=t.clientX-st.x,ad=Math.abs(dx),v=ad/Math.max(1,Date.now()-st.t),
       ok=Math.sign(dx)===st.dir&&(ad>innerWidth*.3||(v>.5&&ad>40)),s=st;st=null;
     if(s.to==='cal'){if(!s.open)return;ok?calSet(0,true):calOut()}else if(s.to.startsWith('day')){ok?daySlide(s.to==='dayNext'?1:-1):(daySet(0,true),setTimeout(dayClean,270))}else if(s.sec)pgEnd(s,ok)},{passive:true});
-  vh.addEventListener('touchcancel',()=>{const s=st;st=null;if(!s||s.lock!=='x')return;if(s.to==='cal'){if(s.open)calOut()}else if(s.to.startsWith('day')){daySet(0,true);setTimeout(dayClean,270)}else if(s.sec)pgEnd(s,false)},{passive:true})}
+  area.addEventListener('touchcancel',()=>{const s=st;st=null;if(!s||s.lock!=='x')return;if(s.to==='cal'){if(s.open)calOut()}else if(s.to.startsWith('day')){daySet(0,true);setTimeout(dayClean,270)}else if(s.sec)pgEnd(s,false)},{passive:true})}
 /* Tagebuch: Tage blättern, gleitend */
 const dayNextOk=()=>ymd(anchor)<ldToday();
-function daySet(dx,anim){const c=$('#v-tagebuch'),tt=$('#ttl'),t=anim?'transform .26s '+EASE+', opacity .26s':'none';
-  c.style.transition=t;c.style.transform=dx?`translate3d(${dx}px,0,0)`:'';c.style.opacity=String(1-Math.min(1,Math.abs(dx)/innerWidth)*.5);
+function daySet(dx,anim){const tt=$('#ttl'),t=anim?'transform .26s '+EASE+', opacity .26s':'none';
+  [$('#v-tagebuch'),$('footer')].forEach(c=>{if(!c)return;c.style.transition=t;c.style.transform=dx?`translate3d(${dx}px,0,0)`:'';c.style.opacity=String(1-Math.min(1,Math.abs(dx)/innerWidth)*.5)});
   tt.style.transition=t;tt.style.opacity=String(1-Math.min(1,Math.abs(dx)/innerWidth)*1.6)}
-function dayClean(){const c=$('#v-tagebuch'),tt=$('#ttl');c.style.transition=c.style.transform=c.style.opacity='';tt.style.transition=tt.style.opacity=''}
+function dayClean(){const tt=$('#ttl');[$('#v-tagebuch'),$('footer')].forEach(c=>{if(c)c.style.transition=c.style.transform=c.style.opacity=''});tt.style.transition=tt.style.opacity=''}
 let dayBusy=false;
 function daySlide(dir){if(dayBusy)return;if(dir>0&&!dayNextOk())return daySet(0,true);dayBusy=true;const W=innerWidth;daySet(-dir*W,true);
   setTimeout(()=>{anchor=addD(anchor,dir);route();scrollTo(0,0);daySet(dir*W,false);requestAnimationFrame(()=>requestAnimationFrame(()=>{daySet(0,true);setTimeout(()=>{dayClean();dayBusy=false},270)}))},230)}
