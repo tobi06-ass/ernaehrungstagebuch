@@ -1458,7 +1458,6 @@ function openMenu(){const on=nsOn(),lw=[...S.weights].sort((a,b)=>a.date<b.date?
   <button class="mi" data-h="gewicht">${ic('scale')}<span><b>Gewicht</b><small>${lw?'Zuletzt '+f(lw.kg,1)+' kg · '+fmtD(lw.date):'Noch nichts eingetragen'}</small></span><em>›</em></button>
   <button class="mi" data-h="rezepte">${ic('pot')}<span><b>Rezepte</b><small>${(S.recipes||[]).length?(S.recipes.length===1?'1 Rezept':S.recipes.length+' Rezepte'):'Eigene Rezepte anlegen'}</small></span><em>›</em></button>
   <button class="mi" data-h="archiv">${ic('doc')}<span><b>Wochenberichte</b><small>${nr?nr===1?'1 Bericht':nr+' Berichte':'Noch keine Berichte'}</small></span><em>›</em></button>
-  <button class="mi" data-h="teilen">${ic('share')}<span><b>App teilen</b><small>Link schicken, auf Wunsch fertig eingerichtet</small></span><em>›</em></button>
   <button class="mi" data-h="settings">${ic('gear')}<span><b>Einstellungen</b><small>Profil, Daten und mehr</small></span><em>›</em></button></div>
   <div class="mfoot"><button class="ghost thm" id="thmBtn" title="Tippen: hell/dunkel · lange drücken: wie System">${ic(isDark()?'moon':'sun')}<span>${thLabel()}</span></button><button class="ghost" data-h="x">Schließen</button></div>
   <p class="small mut" style="margin:6px 0 0">Hell/Dunkel: tippen wechselt, lange drücken stellt auf System.</p>`);
@@ -1469,7 +1468,7 @@ function openMenu(){const on=nsOn(),lw=[...S.weights].sort((a,b)=>a.date<b.date?
   tb.addEventListener('contextmenu',e=>{e.preventDefault();clearTimeout(lpT);if(!lpDone)sys()});
   tb.addEventListener('click',()=>{if(lpDone){lpDone=false;return}setTheme(isDark()?'light':'dark');openMenu()});
   $('#dlg').onclick=e=>{const b=e.target.closest('button[data-h]');if(!b)return;const v=b.dataset.h;
-    if(v==='ns')return confirmNight();if(v==='settings')return openSettings();if(v==='archiv')return openArchive();if(v==='rezepte')return openRecipes();if(v==='teilen')return openShare();if(v==='x')return closeAll();nav(v)}}
+    if(v==='ns')return confirmNight();if(v==='settings')return openSettings();if(v==='archiv')return openArchive();if(v==='rezepte')return openRecipes();if(v==='x')return closeAll();nav(v)}}
 $('#menuBtn').onclick=openMenu;
 /* vor 4:30 Uhr gehört die Uhrzeit noch zum Vortag (Kalender: gestern) */
 const nsEarly=()=>{const n=new Date();return n.getHours()+n.getMinutes()/60<DAY_H};
@@ -1486,6 +1485,7 @@ const EXTRA_SETTINGS=[
   {id:'speicher',ic:'save',t:'Speicher auf dem Gerät',d:()=>stEst?`${f(stEst.p*100,stEst.p<.01?1:0)} % belegt (${fMB(stEst.u)} von ${fMB(stEst.q)})`:'Belegung wird ermittelt …',k:'speicher platz voll belegung gerät daten',go:()=>openSnaps()},
   {id:'snaps',ic:'hist',t:'Sicherungen in der App',d:'Die letzten 4 automatischen Sicherungen, zum Zurückholen',k:'backup wiederherstellen zurückholen verlauf versionen',go:()=>openSnaps()},
   {id:'backup',ic:'save',t:'Sicherung speichern',d:'Als Datei teilen oder herunterladen',k:'backup export datei teilen herunterladen',go:()=>backup()},
+  {id:'teilen',ic:'share',t:'App teilen',d:'Link schicken, auf Wunsch fertig eingerichtet',k:'teilen freunde freundin link einladen weitergeben einrichten',go:()=>openShare()},
   {id:'import',ic:'imp',t:'Daten übernehmen',d:'Aus der alten App oder einer Sicherungsdatei',k:'import einfügen wiederherstellen übertragen',go:()=>openImport()}];
 function settingsList(){return[
   {id:'profil',ic:'user',t:'Profil & Ziele',d:'Körperdaten, Ziel, Aktivität, Kalorienziel und Wiege-Erinnerung',k:'größe alter gewicht geschlecht pal aktivität kalorien ziel gesundheit erinnerung wiegen',go:()=>{const q=$('#stQ')?.value||'';nav('profil');stBack=q}},
