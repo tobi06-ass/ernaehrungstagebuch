@@ -740,13 +740,10 @@ function renderCal(){const y=calM.getFullYear(),mo=calM.getMonth(),n=new Date(y,
    <div class="calhd"><button class="ghost ic" data-c="pm" aria-label="Voriger Monat">‹</button><h3>${MN[mo]} ${y}</h3><button class="ghost ic" data-c="nm" aria-label="Nächster Monat"${nextOk?'':' disabled'}>›</button></div>
    <div class="calg">${['Mo','Di','Mi','Do','Fr','Sa','So'].map(w=>`<span class="wd">${w}</span>`).join('')}${cells.join('')}</div>
    <div class="calleg">${['unter 20','20–39','40–59','60–79','ab 80'].map((l,i)=>`<span><i style="background:${SCOL[i]}"></i>${l}</span>`).join('')}<span>gestreift = Tag läuft noch</span></div>
-   <div id="calPv">${calSel?calPreview(calSel):'<p class="small mut" style="margin:14px 0 0">Tippe auf einen Tag für eine Vorschau. Mit einem Wisch nach links oder rechts wechselst du den Monat.</p>'}</div></div>`,'screen');
-  const g=$('#dlg .calg');let sx=0,sy=0;
-  g.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY},{passive:true});
-  g.addEventListener('touchend',e=>{const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.abs(dx)>60&&Math.abs(dx)>2*Math.abs(dy)){if(dx<0&&!nextOk)return;calM=new Date(y,mo+(dx<0?1:-1),1);renderCal()}},{passive:true});
+   <div id="calPv">${calSel?calPreview(calSel):'<p class="small mut" style="margin:14px 0 0">Tippe auf einen Tag für eine Vorschau. Wisch nach rechts bringt dich zurück zur Übersicht.</p>'}</div></div>`,'screen');
   $('#dlg').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const c=b.dataset.c;
-    if(c==='x')return closeDlg();if(c==='pm'||c==='nm'){calM=new Date(y,mo+(c==='nm'?1:-1),1);return renderCal()}
-    if(c==='open'){const d=b.dataset.d;closeAll();per='tag';anchor=pd(d);nav('heute');renderHeute();return}
+    if(c==='x')return calOut();if(c==='pm'||c==='nm'){calM=new Date(y,mo+(c==='nm'?1:-1),1);return renderCal()}
+    if(c==='open'){const d=b.dataset.d;per='tag';anchor=pd(d);renderHeute();scrollTo(0,0);calOut();return}
     if(b.dataset.d){calSel=b.dataset.d;$('#dlg .calg .sel')?.classList.remove('sel');b.classList.add('sel');$('#calPv').innerHTML=calPreview(calSel);$('#calPv').scrollIntoView({block:'nearest',behavior:'smooth'})}}}
 function calPreview(d){const sc=dayScoreOf(d),dt=pd(d),{T}=targets(),run=d===ldToday();
   const head=`<div class="pvh"><b>${DN[dt.getDay()]}, ${dt.getDate()}. ${MN[dt.getMonth()]}</b>${sc!=null?`<span class="pvs" style="background:${SCOL[sBand(sc)]};color:${sBand(sc)===0||sBand(sc)===4?'#fff':'#16261d'}">${Math.round(sc)}</span>`:''}</div>`;
@@ -756,7 +753,26 @@ function calPreview(d){const sc=dayScoreOf(d),dt=pd(d),{T}=targets(),run=d===ldT
    <div class="small mut" style="margin-top:6px">${f(t.kcal)} von ${f(T.kcal)} kcal · Eiweiß ${f(t.protein)} g · Ballaststoffe ${f(t.fiber)} g${wt?' · Wasser '+f(wt/1000,1)+' L':''}</div>
    <ul class="small">${ms.map(m=>`<li><b>${esc(m.type)}:</b> ${esc((m.items||[]).map(i=>i.name).join(', '))}</li>`).join('')}</ul>
    <div class="row" style="justify-content:flex-end;margin-top:10px"><button data-c="open" data-d="${d}">In der Übersicht öffnen</button></div></div>`}
-$('#calBtn').onclick=openCal;
+/* Gleitender Übergang: Kalender folgt dem Finger, Übersicht weicht leicht zurück */
+const EASE='cubic-bezier(.2,.8,.2,1)';
+function calSet(x,anim){const d=$('#dlg'),o=$('#ovl'),m=$('main'),W=innerWidth,t=anim?'.3s '+EASE:'0s';x=Math.max(0,Math.min(W,x));
+  d.style.transition=`transform ${t}`;d.style.transform=`translate3d(${x}px,0,0)`;d.style.boxShadow=x>0?'-12px 0 30px rgba(0,0,0,.18)':'';
+  o.style.transition=`background-color ${t}`;o.style.backgroundColor=`rgba(15,30,22,${(.35*(1-x/W)).toFixed(3)})`;
+  m.style.transition=`transform ${t}`;m.style.transform=x<W?`translate3d(${(-(W-x)*.25).toFixed(1)}px,0,0)`:''}
+function calReset(){const d=$('#dlg'),o=$('#ovl'),m=$('main');[d,o,m].forEach(e=>{e.style.transition='';e.style.transform=''});d.style.boxShadow='';o.style.backgroundColor=''}
+const calOpen=()=>!!$('#dlg .cal')&&!$('#ovl').hidden;
+function calIn(){calSet(innerWidth,false);requestAnimationFrame(()=>requestAnimationFrame(()=>calSet(0,true)))}
+let calOutT=0;function calOut(){if(!calOpen())return;calSet(innerWidth,true);clearTimeout(calOutT);calOutT=setTimeout(()=>{calReset();if(calOpen())closeDlg()},300)}
+$('#calBtn').onclick=()=>{openCal();calIn()};
+/* Im Kalender: nach rechts wischen schließt */
+{let st=null;const dl=$('#dlg');
+  dl.addEventListener('touchstart',e=>{st=null;if(!calOpen()||e.touches.length>1)return;const t=e.touches[0];if(t.clientX<30)return;st={x:t.clientX,y:t.clientY,t:Date.now(),lock:null}},{passive:true});
+  dl.addEventListener('touchmove',e=>{if(!st)return;const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
+    if(!st.lock&&(Math.abs(dx)>12||Math.abs(dy)>12))st.lock=dx>0&&Math.abs(dx)>Math.abs(dy)*1.8?'x':'y';
+    if(st.lock==='y'){st=null;return}if(st.lock==='x')calSet(dx,false)},{passive:true});
+  const end=e=>{if(!st)return;const t=e.changedTouches[0],dx=t.clientX-st.x,v=dx/Math.max(1,Date.now()-st.t),lk=st.lock;st=null;if(lk!=='x')return;
+    if(dx>innerWidth*.33||(v>.5&&dx>40))calOut();else calSet(0,true)};
+  dl.addEventListener('touchend',end,{passive:true});dl.addEventListener('touchcancel',()=>{if(st&&st.lock==='x')calSet(0,true);st=null},{passive:true})}
 /* Wisch nach links in der Übersicht öffnet den Kalender; senkrechtes Scrollen bleibt unberührt */
 {let st=null;const vh=$('#v-heute');
   vh.addEventListener('touchstart',e=>{const t=e.touches[0];st=null;if(e.touches.length>1||!$('#ovl').hidden)return;
@@ -764,9 +780,11 @@ $('#calBtn').onclick=openCal;
     let el=e.target;while(el&&el!==vh){if(el.scrollWidth>el.clientWidth+4&&/(auto|scroll)/.test(getComputedStyle(el).overflowX))return;el=el.parentElement}
     st={x:t.clientX,y:t.clientY,t:Date.now(),lock:null}},{passive:true});
   vh.addEventListener('touchmove',e=>{if(!st)return;const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
-    if(!st.lock&&(Math.abs(dx)>12||Math.abs(dy)>12))st.lock=Math.abs(dx)>Math.abs(dy)*1.8?'x':'y';if(st.lock==='y')st=null},{passive:true});
-  vh.addEventListener('touchend',e=>{if(!st)return;const t=e.changedTouches[0],dx=t.clientX-st.x,dy=t.clientY-st.y,dt=Date.now()-st.t;const ok=st.lock==='x'&&dx<-80&&Math.abs(dy)<60&&dt<800;st=null;if(ok)openCal()},{passive:true});
-  vh.addEventListener('touchcancel',()=>st=null,{passive:true})}
+    if(!st.lock&&(Math.abs(dx)>12||Math.abs(dy)>12))st.lock=dx<0&&Math.abs(dx)>Math.abs(dy)*1.8?'x':'y';if(st.lock==='y'){st=null;return}
+    if(st.lock==='x'){if(!st.open){st.open=true;openCal();calSet(innerWidth,false)}calSet(innerWidth+dx,false)}},{passive:true});
+  vh.addEventListener('touchend',e=>{if(!st)return;const t=e.changedTouches[0],dx=t.clientX-st.x,v=-dx/Math.max(1,Date.now()-st.t),o=st.open;st=null;if(!o)return;
+    if(-dx>innerWidth*.3||(v>.5&&-dx>40))calSet(0,true);else calOut()},{passive:true});
+  vh.addEventListener('touchcancel',()=>{if(st&&st.open)calOut();st=null},{passive:true})}
 $('#prev').onclick=()=>shift(-1);$('#next').onclick=()=>shift(1);$('#today').onclick=()=>{anchor=pd(ldToday());renderHeute()};
 
 $('#assessBtn').onclick=async()=>{const b=$('#assessBtn'),r=range().map(ymd),{T}=targets(),td=ldToday(),logged=r.filter(d=>S.meals.some(m=>m.date===d)&&(per==='tag'||d<td));
@@ -982,11 +1000,11 @@ function nav(h){closeAll();if(hDepth>0){hNext=h;hLater()}else location.hash=h}
 addEventListener('popstate',e=>{const d=(e.state&&e.state.dlg)||0;if(hBusy){hBusy=false;hDepth=d;hSync();return}
   hDepth=d;let n=0;while(dlgLevel()>d&&n++<20)dlgPop();hSync()});
 function dlgTitle(x){const t=x.querySelector('#dlgT');return t?t.textContent.trim():''}
-function dlgPop(){const o=$('#ovl'),dl=$('#dlg');if(!dlgStack.length){o.hidden=true;dl.innerHTML='';dl.onclick=null;return}
+function dlgPop(){const o=$('#ovl'),dl=$('#dlg');if(dl.querySelector('.cal'))calReset();if(!dlgStack.length){o.hidden=true;dl.innerHTML='';dl.onclick=null;return}
   const p=dlgStack.pop();dl.className=p.c;o.classList.toggle('scr',p.s);dl.replaceChildren(...p.n);dl.onclick=p.k;
   const t=dlgTitle(dl);if(t==='Einstellungen'){const q=$('#stQ');openSettings(q?q.value:'')}else if(t==='Mehr')openMenu();
   const fb=$('#dlg button');fb&&fb.focus()}
-function closeAll(){dlgStack=[];$('#ovl').hidden=true;$('#dlg').innerHTML='';$('#dlg').onclick=null;hLater()}
+function closeAll(){if($('#dlg .cal'))calReset();dlgStack=[];$('#ovl').hidden=true;$('#dlg').innerHTML='';$('#dlg').onclick=null;hLater()}
 function openDlg(h,cls){{const o=$('#ovl'),dl=$('#dlg');if(!o.hidden&&dl.firstChild){const tmp=document.createElement('div');tmp.innerHTML=h;const tn=dlgTitle(tmp);
     if(!(tn&&tn===dlgTitle(dl)))dlgStack.push({n:[...dl.childNodes],c:dl.className,s:o.classList.contains('scr'),k:dl.onclick})}else dlgStack=[];dl.onclick=null;hLater()}
   $('#dlg').className='dlg'+(cls?' '+cls:'');$('#ovl').classList.toggle('scr',cls==='screen');$('#dlg').innerHTML=h;$('#ovl').hidden=false;const fb=$('#dlg button');fb&&fb.focus()}
