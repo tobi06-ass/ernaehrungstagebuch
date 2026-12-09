@@ -522,9 +522,10 @@ function range(){const d=new Date(anchor.getFullYear(),anchor.getMonth(),anchor.
   if(per==='woche'){const s=addD(d,-((d.getDay()+6)%7));return[...Array(7)].map((_,i)=>addD(s,i))}
   const n=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();return[...Array(n)].map((_,i)=>new Date(d.getFullYear(),d.getMonth(),i+1));
 }
-function plabel(r){if(per==='tag')return DN[r[0].getDay()]+', '+r[0].getDate()+'. '+MN[r[0].getMonth()]+' '+r[0].getFullYear();
-  if(per==='woche'){const a=r[0],b=r[6];return'KW '+kw(a)+' · '+a.getDate()+'. '+(a.getMonth()!==b.getMonth()?MN[a.getMonth()].slice(0,3)+'. ':'')+'– '+b.getDate()+'. '+MN[b.getMonth()].slice(0,3)+'. '+b.getFullYear()}
-  return MN[r[0].getMonth()]+' '+r[0].getFullYear()}
+function plabel(r){const cy=new Date().getFullYear(),Y=d=>d.getFullYear()!==cy?' '+d.getFullYear():'',p2=n=>String(n).padStart(2,'0');
+  if(per==='tag'){const d=r[0];return d.getFullYear()!==cy?p2(d.getDate())+'.'+p2(d.getMonth()+1)+'.'+d.getFullYear():DN[d.getDay()]+' '+p2(d.getDate())+'. '+MN[d.getMonth()].slice(0,3)}
+  if(per==='woche'){const a=r[0],b=r[6];return'KW '+kw(a)+' · '+a.getDate()+'. '+(a.getMonth()!==b.getMonth()?MN[a.getMonth()].slice(0,3)+'. ':'')+'– '+b.getDate()+'. '+MN[b.getMonth()].slice(0,3)+'.'+Y(b)}
+  return MN[r[0].getMonth()]+Y(r[0])}
 
 /* ---------- Tacho ---------- */
 function gauge(score){
