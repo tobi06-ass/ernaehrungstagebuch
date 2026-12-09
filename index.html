@@ -781,18 +781,31 @@ function calSlide(dir){if(calBusy||(dir>0&&!calNextOk()))return calGSet(0,true);
     if(g){if(Math.abs(dx)>innerWidth*.22||(Math.abs(v)>.5&&Math.abs(dx)>40))calSlide(dx<0?1:-1);else calGSet(0,true);return}
     if(dx>innerWidth*.33||(v>.5&&dx>40))calOut();else calSet(0,true)};
   dl.addEventListener('touchend',end,{passive:true});dl.addEventListener('touchcancel',()=>{if(st&&st.lock==='x'){st.g?calGSet(0,true):calSet(0,true)}st=null},{passive:true})}
-/* Wisch nach links in der Übersicht öffnet den Kalender; senkrechtes Scrollen bleibt unberührt */
-{let st=null;const vh=$('#v-heute');
-  vh.addEventListener('touchstart',e=>{const t=e.touches[0];st=null;if(e.touches.length>1||!$('#ovl').hidden)return;
+/* Wischen zwischen den Seiten: Tagebuch ⇄ Übersicht → Kalender. Gleitet mit dem Finger; senkrechtes Scrollen bleibt unberührt */
+function pgPrep(to,from){const sec=$('#v-'+to),cur=$('#v-'+from).getBoundingClientRect(),top=$('header.top').getBoundingClientRect().bottom,bot=$('#nav').getBoundingClientRect().top;
+  try{VIEWS[to]()}catch(e){}sec.hidden=false;
+  Object.assign(sec.style,{position:'fixed',left:cur.left+'px',width:cur.width+'px',top:top+'px',height:Math.max(100,bot-top)+'px',overflow:'hidden',zIndex:3,background:'var(--bg)'});return sec}
+function pgSet(st,dx,anim){const W=innerWidth,t=anim?'transform .3s '+EASE:'none',c=$('#v-'+st.from),o=st.sec;
+  c.style.transition=o.style.transition=t;c.style.transform=`translate3d(${dx}px,0,0)`;o.style.transform=`translate3d(${dx+(st.dir>0?-W:W)}px,0,0)`}
+function pgClean(sec){['position','left','width','top','height','overflow','zIndex','background','transform','transition'].forEach(k=>sec.style[k]='')}
+function pgEnd(st,commit){const W=innerWidth;pgSet(st,commit?(st.dir>0?W:-W):0,true);
+  setTimeout(()=>{const c=$('#v-'+st.from);if(commit){c.hidden=true;pgClean(c);pgClean(st.sec);scrollTo(0,0);nav(st.to)}else{st.sec.hidden=true;pgClean(st.sec);pgClean(c)}},300)}
+function swipePager(from,left,right){const vh=$('#v-'+from);let st=null;
+  vh.addEventListener('touchstart',e=>{const t=e.touches[0];st=null;if(e.touches.length>1||!$('#ovl').hidden||vh.hidden)return;
     if(t.clientX<30||t.clientX>innerWidth-30)return; /* Ränder gehören der Zurück-Geste */
     let el=e.target;while(el&&el!==vh){if(el.scrollWidth>el.clientWidth+4&&/(auto|scroll)/.test(getComputedStyle(el).overflowX))return;el=el.parentElement}
-    st={x:t.clientX,y:t.clientY,t:Date.now(),lock:null}},{passive:true});
+    st={x:t.clientX,y:t.clientY,t:Date.now(),lock:null,from}},{passive:true});
   vh.addEventListener('touchmove',e=>{if(!st)return;const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
-    if(!st.lock&&(Math.abs(dx)>12||Math.abs(dy)>12))st.lock=dx<0&&Math.abs(dx)>Math.abs(dy)*1.8?'x':'y';if(st.lock==='y'){st=null;return}
-    if(st.lock==='x'){if(!st.open){st.open=true;openCal();calSet(innerWidth,false)}calSet(innerWidth+dx,false)}},{passive:true});
-  vh.addEventListener('touchend',e=>{if(!st)return;const t=e.changedTouches[0],dx=t.clientX-st.x,v=-dx/Math.max(1,Date.now()-st.t),o=st.open;st=null;if(!o)return;
-    if(-dx>innerWidth*.3||(v>.5&&-dx>40))calSet(0,true);else calOut()},{passive:true});
-  vh.addEventListener('touchcancel',()=>{if(st&&st.open)calOut();st=null},{passive:true})}
+    if(!st.lock&&(Math.abs(dx)>12||Math.abs(dy)>12)){const tgt=dx<0?left:right;st.lock=tgt&&Math.abs(dx)>Math.abs(dy)*1.8?'x':'y';st.dir=dx<0?-1:1;st.to=tgt}
+    if(st.lock==='y'){st=null;return}if(st.lock!=='x')return;
+    const d=st.dir<0?Math.min(0,dx):Math.max(0,dx);
+    if(st.to==='cal'){if(!st.open){st.open=true;openCal();calSet(innerWidth,false)}calSet(innerWidth+d,false)}
+    else{if(!st.sec)st.sec=pgPrep(st.to,from);pgSet(st,d,false)}},{passive:true});
+  vh.addEventListener('touchend',e=>{if(!st||st.lock!=='x'){st=null;return}const t=e.changedTouches[0],dx=t.clientX-st.x,ad=Math.abs(dx),v=ad/Math.max(1,Date.now()-st.t),
+      ok=Math.sign(dx)===st.dir&&(ad>innerWidth*.3||(v>.5&&ad>40)),s=st;st=null;
+    if(s.to==='cal'){if(!s.open)return;ok?calSet(0,true):calOut()}else if(s.sec)pgEnd(s,ok)},{passive:true});
+  vh.addEventListener('touchcancel',()=>{const s=st;st=null;if(!s||s.lock!=='x')return;if(s.to==='cal'){if(s.open)calOut()}else if(s.sec)pgEnd(s,false)},{passive:true})}
+swipePager('heute','cal','tagebuch');swipePager('tagebuch','heute',null);
 $('#prev').onclick=()=>shift(-1);$('#next').onclick=()=>shift(1);$('#today').onclick=()=>{anchor=pd(ldToday());renderHeute()};
 
 $('#assessBtn').onclick=async()=>{const b=$('#assessBtn'),r=range().map(ymd),{T}=targets(),td=ldToday(),logged=r.filter(d=>S.meals.some(m=>m.date===d)&&(per==='tag'||d<td));
