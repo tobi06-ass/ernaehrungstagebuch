@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ernährungstagebuch</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f7f5">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1513">
+<meta name="theme-color" id="themeColor" content="#f3f7f5">
+<script>(function(){var m=matchMedia('(prefers-color-scheme: dark)'),f=function(){document.getElementById('themeColor').setAttribute('content',m.matches?'#0f1513':'#f3f7f5')};f();m.addEventListener&&m.addEventListener('change',f)})()</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&display=swap">
 <style>
-html{-webkit-tap-highlight-color:transparent}body{overscroll-behavior-y:none}.pwaNote{margin:4px 0 6px}.pwaNote button{margin-top:8px}
+html{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}body{overscroll-behavior-y:none}.pwaNote{margin:4px 0 6px}.pwaNote button{margin-top:8px}
 
 /* VOICE: freundlich, hell, aufgeräumt, wie eine gute Gesundheits-App
    IDEA: ein Teller voller Karten: jede Mahlzeit und jedes Gericht ist eine ruhige Karte
