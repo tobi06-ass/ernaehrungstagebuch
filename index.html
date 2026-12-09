@@ -195,6 +195,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .drop{display:flex;align-items:center;justify-content:center;gap:8px;border:2px dashed var(--line);border-radius:8px;padding:14px;color:var(--mut);font-weight:600;cursor:pointer;min-height:56px;text-align:center}
 .drop:hover{border-color:var(--g);color:var(--g)}
 .drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drops{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .dcard{border:1.5px solid var(--line);border-radius:8px;padding:16px;margin-top:12px}
 .dcard .nm{font-size:18px;font-weight:700}
 .q{background:var(--as);border-radius:6px;padding:8px 12px;font-size:15px}
@@ -281,7 +282,7 @@ footer{color:var(--mut);font-size:13px;padding:10px 0 30px}
       <textarea id="mText" placeholder="z. B. Kürbissuppe mit Kokosmilch, ein Teller&#10;oder: 2 Käsebrote mit Vollkornbrot und Gouda&#10;oder: Big Mac mit mittleren Pommes&#10;oder: 1 Vitamin-D-Kapsel, Ibuprofen 400"></textarea></label>
     <div class="grid" style="margin-top:14px">
       <label>Barcode (optional)<input id="mCode" inputmode="numeric" autocomplete="off" placeholder="z. B. 4008400401621"></label>
-      <div><label>Fotos (optional)</label><label class="drop" style="margin-top:5px"><input type="file" id="mImg" accept="image/*" multiple>+ Fotos von Produkt, Teller oder Nährwerttabelle</label></div>
+      <div><label>Fotos (optional)</label><div class="drops" style="margin-top:5px"><label class="drop"><input type="file" id="mCam" accept="image/*" capture="environment">📷 Foto aufnehmen</label><label class="drop"><input type="file" id="mImg" accept="image/*" multiple>🖼 Aus Galerie</label></div><p class="small mut" style="margin:4px 0 0">Produkt, Teller oder Nährwerttabelle</p></div>
     </div>
     <div class="thumbs" id="thumbs" style="margin-top:10px"></div>
     <p id="aiState" class="small mut" style="margin-bottom:6px"></p>
@@ -645,7 +646,7 @@ function renderTagebuch(){const d=ymd(anchor),today=ldToday(),run=d===today,{T}=
 }
 $('#dayGoals').addEventListener('click',e=>{if(e.target.closest('[data-go]'))per='tag'});
 $('#mealsBox').addEventListener('click',e=>{const a=e.target.closest('[data-add]');
-  if(a){e.stopPropagation();if(ymd(anchor)>ldToday()){toast('Für künftige Tage kann nichts eingetragen werden');return}preset={type:a.dataset.add,date:ymd(anchor)};location.hash='erfassen';return}
+  if(a){e.stopPropagation();if(ymd(anchor)>ldToday()){toast('Für künftige Tage kann nichts eingetragen werden');return}preset={type:a.dataset.add,date:ymd(anchor)};nav('erfassen');return}
   const sh=e.target.closest('.shead');if(sh&&!e.target.closest('button')){const s=sh.closest('.sec');if(!s.dataset.mid)return;const ty=s.dataset.type;closedSec.has(ty)?closedSec.delete(ty):closedSec.add(ty);renderTagebuch()}});
 const findMeal=el=>S.meals.find(x=>x.id===el.closest('.meal')?.dataset.mid);
 /* Langes Drücken (oder Rechtsklick) öffnet die Optionen */
@@ -774,7 +775,7 @@ function prepForm(){if(preset){resetForm();const p=preset;preset=null;$('#mType'
 function aiErr(e){const c=e&&e.code;return c==='not_granted'?'Claude wurde für diese Seite nicht freigegeben.':c==='rate_limited'?'Gerade zu viele Anfragen. Bitte gleich nochmal versuchen.':'Claude konnte nicht antworten: '+(e&&e.message||e)}
 function renderAI(){$('#aiState').textContent=!loaded?'':sample?(canImg?'Tipp: Ein scharfes, gerades Foto der Nährwerttabelle liefert die genauesten Werte. Du kannst Fotos auch später bei jedem Treffer nachreichen.':'Fotos werden in dieser Ansicht nicht unterstützt. Beschreibe das Essen oder tippe die Werte der Nährwerttabelle ab.'):'Claude ist noch nicht eingerichtet (⋮ › Einstellungen › Claude-Zugang). Du kannst bereits gegessene Gerichte unten schnell wieder eintragen.';$('#mImg').disabled=!!sample&&!canImg}
 async function shrink(file){try{const bm=await createImageBitmap(file),sc=Math.min(1,2200/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*sc);c.height=Math.round(bm.height*sc);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',.92))}catch(e){return file}}
-$('#mImg').addEventListener('change',async e=>{for(const fl of e.target.files)imgs.push(await shrink(fl));e.target.value='';renderThumbs()});
+['#mImg','#mCam'].forEach(q=>$(q).addEventListener('change',async e=>{for(const fl of e.target.files)imgs.push(await shrink(fl));e.target.value='';renderThumbs()}));
 function renderThumbs(){$('#thumbs').innerHTML=imgs.map((b,i)=>`<button type="button" data-i="${i}" aria-label="Foto ${i+1} entfernen"><img src="${URL.createObjectURL(b)}" alt=""></button>`).join('')+(imgs.length?'<span class="small mut" style="align-self:center">Antippen zum Entfernen</span>':'')}
 $('#thumbs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){imgs.splice(+b.dataset.i,1);renderThumbs()}});
 $('#mCode').addEventListener('input',e=>{const c=e.target.value.replace(/\D/g,'');$('#offLink').innerHTML=/^\d{8,14}$/.test(c)?`<a href="https://de.openfoodfacts.org/produkt/${c}" target="_blank" rel="noopener">Bei Open Food Facts ansehen</a>`:''});
@@ -845,7 +846,7 @@ function cardHTML(it,i){const cf=it.confidence>=.7?['h','Sicher']:it.confidence>
     ${it.parts&&it.parts.length?`<details style="margin-top:6px"><summary class="small">Zutaten ansehen (${it.parts.length})</summary><div class="pw">${partsHTML(it)}</div></details>`:''}
     ${it.alts.length?`<div class="small" style="margin:10px 0 6px">Nicht ganz richtig? Meintest du:</div><div class="chips">${it.alts.map((a,j)=>`<button type="button" class="chip" data-act="alt" data-j="${j}">${esc(a)}</button>`).join('')}</div>`:''}
     <div class="row" style="margin-top:10px"><input data-f="fix" placeholder="Korrektur, z. B. „die Light-Variante“ oder „Größe L“" style="flex:1 1 220px" aria-label="Korrektur"><button type="button" data-act="fix">Korrigieren</button></div>
-    <div class="row" style="margin-top:10px"><label class="chip btn" style="display:inline-flex;align-items:center;cursor:pointer;color:var(--ink)"><input type="file" accept="image/*" multiple data-f="photo" style="position:absolute;opacity:0;width:1px;height:1px">📷 Foto hinzufügen</label>${it.parts&&it.parts.length?'<button type="button" class="chip" data-act="split">In einzelne Gerichte aufteilen</button>':''}<button type="button" class="chip" data-act="rm">Entfernen</button></div>
+    <div class="row" style="margin-top:10px"><label class="chip btn" style="display:inline-flex;align-items:center;cursor:pointer;color:var(--ink)"><input type="file" accept="image/*" capture="environment" data-f="photo" style="position:absolute;opacity:0;width:1px;height:1px">📷 Foto aufnehmen</label><label class="chip btn" style="display:inline-flex;align-items:center;cursor:pointer;color:var(--ink)"><input type="file" accept="image/*" multiple data-f="photo" style="position:absolute;opacity:0;width:1px;height:1px">🖼 Aus Galerie</label>${it.parts&&it.parts.length?'<button type="button" class="chip" data-act="split">In einzelne Gerichte aufteilen</button>':''}<button type="button" class="chip" data-act="rm">Entfernen</button></div>
     <details style="margin-top:8px"><summary class="small">Werte pro 100 ${it.unit} prüfen oder korrigieren</summary><div class="edit">${NUT.map(x=>`<label>${x.n.replace('davon ','')} (${x.u})<input data-k="${x.k}" value="${fi(it.per100[x.k],2)}" inputmode="decimal"></label>`).join('')}</div></details>
   </div>`}
 function renderDraft(){
@@ -888,12 +889,12 @@ async function saveMeal(){if(!draft.length&&!draftIn.length)return;
   const d=$('#mDate').value||ldToday(),[hh,mm]=($('#mTime').value||'12:00').split(':').map(Number),dt=pd(d);dt.setHours(hh||0,mm||0);if((hh||0)+(mm||0)/60<dsH(d))dt.setDate(dt.getDate()+1);
   if(draftIn.length){const add=draftIn.map(x=>({id:'i'+uidGen(),date:d,ts:dt.getTime(),...x,input:draftInput.slice(0,300)}));S.intake=(S.intake||[]).concat(add);for(const x of add)if(!(await put('intake',x))){S.intake=S.intake.filter(y=>!add.includes(y));return}
     const onlyMed=add.every(x=>x.kind==='med');draftIn=[];
-    if(!draft.length){draftInput='';renderDraft();resetForm();anchor=pd(d);per='tag';location.hash=onlyMed?'heute':'tagebuch';toast(onlyMed?'Medikament protokolliert':'Nahrungsergänzung gespeichert');return}}
+    if(!draft.length){draftInput='';renderDraft();resetForm();anchor=pd(d);per='tag';nav(onlyMed?'heute':'tagebuch');toast(onlyMed?'Medikament protokolliert':'Nahrungsergänzung gespeichert');return}}
   const m={id:'m'+uidGen(),date:d,ts:dt.getTime(),type:$('#mType').value,input:draftInput.slice(0,500),satiety:0,items:draft.map(({alts,q,confidence,seen,...r})=>r)};
   const t=mergeTarget(m);let saved=m;
   if(t){const bak=clean(t);t.items=(t.items||[]).concat(m.items);t.input=[t.input,m.input].filter(Boolean).join(' | ').slice(0,500);t.ts=Math.min(t.ts,m.ts);if(!(await put('meals',t))){Object.assign(t,bak);return}saved=t}
   else{S.meals.push(m);if(!(await put('meals',m))){S.meals.pop();return}}
-  draft=[];draftInput='';renderDraft();renderQuick();resetForm();anchor=pd(d);per='tag';location.hash='tagebuch';toast(t?'Zum '+t.type+' hinzugefügt':'Mahlzeit gespeichert');askSat(saved);
+  draft=[];draftInput='';renderDraft();renderQuick();resetForm();anchor=pd(d);per='tag';nav('tagebuch');toast(t?'Zum '+t.type+' hinzugefügt':'Mahlzeit gespeichert');askSat(saved);
 }
 let quickMap=new Map();
 function renderQuick(){const q=$('#qSearch').value.trim().toLowerCase(),seen=new Map();
@@ -906,8 +907,27 @@ $('#qSearch').addEventListener('input',renderQuick);
 $('#quick').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;const it=quickMap.get(b.dataset.k);if(!it)return;draft.push({...clean(it),parts:clean(it.parts||[]),confidence:1,alts:[],q:'',seen:''});renderDraft();toast('Hinzugefügt, bitte Menge prüfen')});
 
 /* ---------- Sättigung, Dialoge ---------- */
-function openDlg(h,cls){$('#dlg').className='dlg'+(cls?' '+cls:'');$('#ovl').classList.toggle('scr',cls==='screen');$('#dlg').innerHTML=h;$('#ovl').hidden=false;const fb=$('#dlg button');fb&&fb.focus()}
-function closeDlg(){$('#ovl').hidden=true;$('#dlg').innerHTML=''}
+/* Dialoge als Stapel, Zurück-Geste über den Verlauf */
+let dlgStack=[],hDepth=0,hBusy=false,hNext=null,hT=0;
+const dlgLevel=()=>$('#ovl').hidden?0:dlgStack.length+1;
+function hLater(){if(!hT)hT=setTimeout(()=>{hT=0;hSync()})}
+function hSync(){if(hBusy)return;const want=dlgLevel();
+  try{if(want>hDepth){while(hDepth<want){hDepth++;history.pushState({dlg:hDepth},'')}}
+    else if(want<hDepth){hBusy=true;history.go(want-hDepth);setTimeout(()=>{if(hBusy){hBusy=false;hDepth=(history.state&&history.state.dlg)||0;hSync()}},700);return}}catch(e){hDepth=want}
+  if(hNext!=null&&!hBusy){const h=hNext;hNext=null;location.hash=h}}
+function nav(h){closeAll();if(hDepth>0){hNext=h;hLater()}else location.hash=h}
+addEventListener('popstate',e=>{const d=(e.state&&e.state.dlg)||0;if(hBusy){hBusy=false;hDepth=d;hSync();return}
+  hDepth=d;let n=0;while(dlgLevel()>d&&n++<20)dlgPop();hSync()});
+function dlgTitle(x){const t=x.querySelector('#dlgT');return t?t.textContent.trim():''}
+function dlgPop(){const o=$('#ovl'),dl=$('#dlg');if(!dlgStack.length){o.hidden=true;dl.innerHTML='';dl.onclick=null;return}
+  const p=dlgStack.pop();dl.className=p.c;o.classList.toggle('scr',p.s);dl.replaceChildren(...p.n);dl.onclick=p.k;
+  const t=dlgTitle(dl);if(t==='Einstellungen'){const q=$('#stQ');openSettings(q?q.value:'')}else if(t==='Mehr')openMenu();
+  const fb=$('#dlg button');fb&&fb.focus()}
+function closeAll(){dlgStack=[];$('#ovl').hidden=true;$('#dlg').innerHTML='';$('#dlg').onclick=null;hLater()}
+function openDlg(h,cls){{const o=$('#ovl'),dl=$('#dlg');if(!o.hidden&&dl.firstChild){const tmp=document.createElement('div');tmp.innerHTML=h;const tn=dlgTitle(tmp);
+    if(!(tn&&tn===dlgTitle(dl)))dlgStack.push({n:[...dl.childNodes],c:dl.className,s:o.classList.contains('scr'),k:dl.onclick})}else dlgStack=[];dl.onclick=null;hLater()}
+  $('#dlg').className='dlg'+(cls?' '+cls:'');$('#ovl').classList.toggle('scr',cls==='screen');$('#dlg').innerHTML=h;$('#ovl').hidden=false;const fb=$('#dlg button');fb&&fb.focus()}
+function closeDlg(){dlgPop();hLater()}
 $('#ovl').addEventListener('click',e=>{if(e.target.id==='ovl')closeDlg()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ovl').hidden)closeDlg()});
 function askSat(m){openDlg(`<h2 id="dlgT" style="margin-top:0">Wie satt bist du nach dem ${esc(m.type)}?</h2><p class="mut small">Hilft dir später zu erkennen, welche Mahlzeiten lange satt machen.</p><div class="sat">${[1,2,3,4,5].map(v=>`<button data-v="${v}" ${m.satiety===v?'class="pri"':''}>${v} · ${SAT[v]}</button>`).join('')}</div><div class="row" style="margin-top:12px"><button class="ghost" data-v="0">Später angeben</button></div>`);
@@ -1030,7 +1050,7 @@ function openMenu(){const on=nsOn(),lw=[...S.weights].sort((a,b)=>a.date<b.date?
   tb.addEventListener('contextmenu',e=>{e.preventDefault();clearTimeout(lpT);if(!lpDone)sys()});
   tb.addEventListener('click',()=>{if(lpDone){lpDone=false;return}setTheme(isDark()?'light':'dark');openMenu()});
   $('#dlg').onclick=e=>{const b=e.target.closest('button[data-h]');if(!b)return;const v=b.dataset.h;
-    if(v==='ns')return confirmNight();if(v==='settings')return openSettings();closeDlg();if(v==='archiv')return openArchive();if(v!=='x')location.hash=v}}
+    if(v==='ns')return confirmNight();if(v==='settings')return openSettings();if(v==='archiv')return openArchive();if(v==='x')return closeAll();nav(v)}}
 $('#menuBtn').onclick=openMenu;
 function confirmNight(){const on=nsOn(),lt=pd(ldToday());
   openDlg(`<h2 id="dlgT" style="margin-top:0">${on?'Nachtschicht beenden?':'Nachtschicht starten?'}</h2>
@@ -1045,7 +1065,7 @@ const EXTRA_SETTINGS=[
   {id:'backup',ic:'save',t:'Sicherung speichern',d:'Als Datei teilen oder herunterladen',k:'backup export datei teilen herunterladen',go:()=>backup()},
   {id:'import',ic:'imp',t:'Daten übernehmen',d:'Aus der alten App oder einer Sicherungsdatei',k:'import einfügen wiederherstellen übertragen',go:()=>openImport()}];
 function settingsList(){return[
-  {id:'profil',ic:'user',t:'Profil & Ziele',d:'Körperdaten, Ziel, Aktivität, Kalorienziel und Wiege-Erinnerung',k:'größe alter gewicht geschlecht pal aktivität kalorien ziel gesundheit erinnerung wiegen',go:()=>{closeDlg();location.hash='profil'}},
+  {id:'profil',ic:'user',t:'Profil & Ziele',d:'Körperdaten, Ziel, Aktivität, Kalorienziel und Wiege-Erinnerung',k:'größe alter gewicht geschlecht pal aktivität kalorien ziel gesundheit erinnerung wiegen',go:()=>nav('profil')},
   {id:'design',ic:'sun',t:'Design',d:'Hell, dunkel oder wie das System',k:'dark mode dunkel hell farbe theme nacht erscheinungsbild',seg:true},
   ...EXTRA_SETTINGS,
   {id:'daten',ic:'copy',t:'Daten als Text kopieren',d:'Alle Einträge in die Zwischenablage, z. B. zum Übertragen',k:'export json kopieren zwischenablage daten',go:()=>{closeDlg();$('#copyBtn').click()}}]}
@@ -1057,7 +1077,7 @@ function openSettings(q=''){openDlg(`<div class="sin"><div class="shd"><button c
       return`<button class="mi" data-st="${esc(x.id)}">${ic(x.ic)}<span><b>${esc(x.t)}</b><small>${esc(d)}</small></span><em>›</em></button>`}).join(''):'<p class="mut">Keine Einstellung gefunden.</p>'};
   render();$('#stQ').addEventListener('input',render);
   $('#dlg').onclick=e=>{const t=e.target.closest('button[data-th]');if(t){setTheme(t.dataset.th);openSettings($('#stQ').value);return}
-    const b=e.target.closest('button[data-st]');if(!b)return;if(b.dataset.st==='back')return openMenu();const x=settingsList().find(y=>y.id===b.dataset.st);if(x&&x.go)x.go()}}
+    const b=e.target.closest('button[data-st]');if(!b)return;if(b.dataset.st==='back')return dlgStack.length?closeDlg():openMenu();const x=settingsList().find(y=>y.id===b.dataset.st);if(x&&x.go)x.go()}}
 async function toggleNight(){if(!S.profile)return;const wasToday=ymd(anchor)>=ldToday(),bak={nightShift:S.profile.nightShift,nsFrom:S.profile.nsFrom};
   if(!nsOn()){const lt=ldToday();S.profile.nightShift=true;S.profile.nsFrom=lt;}else{S.profile.nightShift=false}
   if(!(await put('profile',S.profile))){Object.assign(S.profile,bak);return}
@@ -1196,7 +1216,7 @@ function openImport(){openDlg(`<h2 id="dlgT" style="margin-top:0">Daten überneh
   <div class="row" style="margin-top:12px;justify-content:flex-end;gap:8px"><button class="ghost" data-i="x">Abbrechen</button><button data-i="ok">Übernehmen</button></div>`);
   $('#iFile').onchange=async e=>{const f=e.target.files[0];if(f)$('#iTxt').value=await f.text()};
   $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-i]');if(!b)return;if(b.dataset.i==='x')return closeDlg();
-    try{const n=importData(JSON.parse($('#iTxt').value.trim()));try{await consolidate()}catch(e){}closeDlg();anchor=pd(ldToday());location.hash='tagebuch';rerender();toast(n?n+' Einträge übernommen':'Alles war schon vorhanden')}
+    try{const n=importData(JSON.parse($('#iTxt').value.trim()));try{await consolidate()}catch(e){}closeDlg();anchor=pd(ldToday());nav('tagebuch');rerender();toast(n?n+' Einträge übernommen':'Alles war schon vorhanden')}
     catch(err){$('#iMsg').textContent=err instanceof SyntaxError?'Der Text ist unvollständig. Kopiere die Daten in der alten App nochmal und füge alles ein.':err.message}}}
 async function backup(){const txt=JSON.stringify(S),name='ernaehrungstagebuch-'+ymd(new Date())+'.json',done=()=>{setCfg({...cfg(),lastBackup:Date.now()});rerender()};
   try{const f=new File([txt],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Ernährungstagebuch-Sicherung'});done();toast('Sicherung gespeichert');return}}catch(e){if(e&&e.name==='AbortError')return}
