@@ -922,8 +922,8 @@ function setTitle(v){const T={heute:'Übersicht',erfassen:'Hinzufügen',gewicht:
   else $('#ttl').innerHTML=`<h1>${T[v]||'Ernährungstagebuch'}</h1>`}
 $('#menuBtn').onclick=()=>{const on=nsOn();openDlg(`<h2 id="dlgT">Mehr</h2><div class="menu">
   <button data-h="ns" class="${on?'on':''}" aria-pressed="${on}">Nachtschicht-Modus: ${on?'an':'aus'}<small>${on?'Der Tag läuft bis 11:30 Uhr am nächsten Morgen. Tippen zum Beenden der Nachtschicht.':'Normal endet der Tag um 4:30 Uhr. Tippen, wenn du in die Nachtschicht gehst.'}</small></button>
-  <button data-h="gewicht">Gewicht</button><button data-h="profil">Profil &amp; Ziele</button><button data-h="archiv">Wochenberichte (Archiv)</button><button data-h="key">Claude-Zugang${cfg().key?"":" einrichten"}</button><button data-h="backup">Sicherung speichern</button><button data-h="snaps">Sicherungen in der App</button><button data-h="import">Daten übernehmen</button></div><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="ghost" data-h="x">Schließen</button></div>`);
-  $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-h]');if(!b)return;const v=b.dataset.h;closeDlg();if(v==='daten')return $('#copyBtn').click();if(v==='key')return openKeyDlg();if(v==='backup')return backup();if(v==='snaps')return openSnaps();if(v==='import')return openImport();if(v==='ns')return toggleNight();if(v==='archiv')return openArchive();if(v!=='x')location.hash=v}};
+  <button data-h="gewicht">Gewicht</button><button data-h="profil">Profil &amp; Ziele</button><button data-h="archiv">Wochenberichte (Archiv)</button><button data-h="key">Claude-Zugang${cfg().key?"":" einrichten"}</button><button data-h="backup">Sicherung speichern</button><button data-h="snaps">Sicherungen in der App</button><button data-h="drive">Google Drive${cfg().gOk?"":" einrichten"}</button><button data-h="import">Daten übernehmen</button></div><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="ghost" data-h="x">Schließen</button></div>`);
+  $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-h]');if(!b)return;const v=b.dataset.h;closeDlg();if(v==='daten')return $('#copyBtn').click();if(v==='key')return openKeyDlg();if(v==='backup')return backup();if(v==='snaps')return openSnaps();if(v==='drive')return openDrive();if(v==='import')return openImport();if(v==='ns')return toggleNight();if(v==='archiv')return openArchive();if(v!=='x')location.hash=v}};
 async function toggleNight(){if(!S.profile)return;const wasToday=ymd(anchor)>=ldToday(),bak={nightShift:S.profile.nightShift,nsFrom:S.profile.nsFrom};
   if(!nsOn()){const lt=ldToday();S.profile.nightShift=true;S.profile.nsFrom=lt;}else{S.profile.nightShift=false}
   if(!(await put('profile',S.profile))){Object.assign(S.profile,bak);return}
@@ -1073,6 +1073,7 @@ function pwaNote(){const c=cfg(),days=c.lastBackup?Math.floor((Date.now()-c.last
   if(!c.key)return`<div class="warnbox pwaNote">Für die Erkennung von Essen und Fotos braucht die App deinen Anthropic-API-Key.<br><button data-pwa="key">Claude-Zugang einrichten</button></div>`;
   if(c.keyExp){const d=Math.round((pd(c.keyExp)-pd(ymd(new Date())))/864e5);if(d<=7)return`<div class="warnbox pwaNote">${d<0?'Dein API-Key ist seit '+fmtD(c.keyExp)+' abgelaufen.':d===0?'Dein API-Key läuft heute ab.':d===1?'Dein API-Key läuft morgen ab.':'Dein API-Key läuft in '+d+' Tagen ab ('+fmtD(c.keyExp)+').'} Erstelle unter <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> einen neuen Key und trag ihn hier ein.<br><button data-pwa="key">Neuen Key eintragen</button></div>`}
   const left=creditLeft(c);if(left!=null&&left<1)return`<div class="warnbox pwaNote">Dein Claude-Guthaben ist fast aufgebraucht (geschätzt noch ${fUsd(left)}). Lade es unter <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener">console.anthropic.com</a> auf und trag den neuen Betrag hier ein.<br><button data-pwa="key">Guthaben eintragen</button></div>`;
+  const gl=c.gOk&&c.gLast?Math.floor((Date.now()-c.gLast)/864e5):null;if(gl!=null&&gl<7)return'';
   if(S.meals.length>=3&&(days==null||days>=7))return`<div class="warnbox pwaNote">${days==null?'Du hast noch keine Sicherung gespeichert.':'Deine letzte Sicherung ist '+days+' Tage alt.'} Deine Daten liegen nur auf diesem Handy.<br><button data-pwa="backup">Sicherung speichern</button></div>`;
   return''}
 $('#localWarn').addEventListener('click',e=>{const b=e.target.closest('[data-pwa]');if(!b)return;const a=b.dataset.pwa;if(a==='import')openImport();if(a==='key')openKeyDlg();if(a==='backup')backup()});
@@ -1095,6 +1096,41 @@ async function openSnaps(){let l=[];try{l=await snapList()}catch(e){}
       const el=document.createElement('a');el.href=URL.createObjectURL(f);el.download=f.name;document.body.append(el);el.click();el.remove();return}
     if(a==='rs'&&x){if(armed!==x.id){armed=x.id;$('#sMsg').textContent='Nochmal auf „Zurückholen“ tippen: Deine jetzigen Daten werden durch diesen Stand ersetzt. Der jetzige Stand wird vorher selbst gesichert.';return}
       await snapshot('vor dem Zurückholen',true);const o=JSON.parse(x.data);S={profile:null,meals:[],weights:[],tips:[],water:[],reports:[],...o};lsPut();closeDlg();anchor=pd(ldToday());rerender();toast('Sicherung vom '+fmtD(x.day)+' zurückgeholt')}}}
+/* Google Drive: tägliche Sicherung in den Ordner „Ernährungstagebuch-Sicherungen“, die letzten 4 bleiben.
+   Zugriff nur auf Dateien, die diese App selbst angelegt hat (drive.file). */
+const GD_FOLDER='Ernährungstagebuch-Sicherungen',GD_KEEP=4,GD_API='https://www.googleapis.com/drive/v3/files';
+let gdTok=null,gdTokExp=0,gdBusy=false;
+const gdLoad=()=>window.google&&google.accounts?Promise.resolve():new Promise((r,j)=>{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.onload=r;sc.onerror=()=>j(new Error('Google-Anmeldung konnte nicht geladen werden. Bist du online?'));document.head.append(sc)});
+async function gdToken(prompt){if(gdTok&&Date.now()<gdTokExp-60e3)return gdTok;await gdLoad();const id=cfg().gClient;if(!id)throw new Error('Keine Google-Client-ID eingetragen.');
+  return new Promise((r,j)=>{const tc=google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/drive.file',callback:t=>{if(t&&t.access_token){gdTok=t.access_token;gdTokExp=Date.now()+(t.expires_in||3600)*1e3;r(gdTok)}else j(new Error('Google-Anmeldung abgebrochen.'))},error_callback:e=>j(new Error(e&&e.type==='popup_closed'?'Google-Anmeldung abgebrochen.':'Google-Anmeldung fehlgeschlagen.'))});tc.requestAccessToken({prompt:prompt||''})})}
+async function gd(url,opt={}){const t=await gdToken();const r=await fetch(url,{...opt,headers:{Authorization:'Bearer '+t,...(opt.headers||{})}});if(r.status===401){gdTok=null;throw new Error('Google-Anmeldung abgelaufen. Bitte nochmal tippen.')}if(!r.ok)throw new Error('Google Drive meldet Fehler '+r.status);return r.status===204?null:r.json()}
+async function gdFolder(){const c=cfg();if(c.gFolder){try{const f=await gd(GD_API+'/'+c.gFolder+'?fields=id,trashed');if(f&&!f.trashed)return f.id}catch(e){if(/abgelaufen/.test(e.message))throw e}}
+  const q=encodeURIComponent(`name='${GD_FOLDER}' and mimeType='application/vnd.google-apps.folder' and trashed=false`),l=await gd(GD_API+'?q='+q+'&fields=files(id)');
+  let id=l.files&&l.files[0]&&l.files[0].id;if(!id)id=(await gd(GD_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:GD_FOLDER,mimeType:'application/vnd.google-apps.folder'})})).id;
+  setCfg({...cfg(),gFolder:id});return id}
+async function gdBackup(quiet){if(gdBusy)return;gdBusy=true;try{const folder=await gdFolder(),name='ernaehrungstagebuch-'+ymd(new Date())+'-'+pad(new Date().getHours())+pad(new Date().getMinutes())+'.json',bd='etb'+Date.now();
+    const body=`--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name,parents:[folder],mimeType:'application/json'})}\r\n--${bd}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(S)}\r\n--${bd}--`;
+    await gd('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+bd},body});
+    const q=encodeURIComponent(`'${folder}' in parents and trashed=false`),l=await gd(GD_API+'?q='+q+'&orderBy=createdTime desc&fields=files(id,name)&pageSize=50');
+    for(const f of(l.files||[]).slice(GD_KEEP))await gd(GD_API+'/'+f.id,{method:'DELETE'});
+    setCfg({...cfg(),gLast:Date.now()});if(!quiet)toast('In Google Drive gesichert');rerender()}
+  catch(e){if(!quiet)toast(e.message||String(e));throw e}finally{gdBusy=false}}
+const gdDue=()=>{const c=cfg();return !!c.gClient&&(S.meals.length||S.weights.length)&&(!c.gLast||ymd(new Date(c.gLast))!==ymd(new Date()))};
+/* Automatisch: beim ersten Antippen des Tages (Google verlangt dafür eine Berührung) */
+document.addEventListener('pointerdown',()=>{if(gdDue()&&!gdBusy&&cfg().gOk)gdBackup(true).catch(()=>{})},true);
+function openDrive(){const c=cfg();openDlg(`<h2 id="dlgT" style="margin-top:0">Google Drive</h2>
+  <p class="small mut">Die App sichert einmal am Tag automatisch in deinen Drive-Ordner „${GD_FOLDER}“ und behält dort die letzten ${GD_KEEP} Versionen. Sie sieht nur Dateien, die sie selbst angelegt hat.</p>
+  <label>Google-Client-ID<input id="gId" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="….apps.googleusercontent.com" value="${esc(c.gClient||'')}"></label>
+  ${c.gLast?`<p class="small mut" style="margin:8px 0 0">Letzte Drive-Sicherung: ${new Date(c.gLast).toLocaleString('de-DE',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</p>`:''}
+  <p id="gMsg" class="small" style="min-height:1.5em;margin:10px 0 0"></p>
+  <div class="row" style="margin-top:8px;justify-content:flex-end;gap:8px">${c.gClient?'<button class="ghost" data-g="off">Trennen</button>':''}<button class="ghost" data-g="x">Schließen</button><button data-g="ok">${c.gOk?'Jetzt sichern':'Verbinden und sichern'}</button></div>`);
+  $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-g]');if(!b)return;const a=b.dataset.g;if(a==='x')return closeDlg();
+    if(a==='off'){const n=cfg();delete n.gClient;delete n.gOk;delete n.gFolder;setCfg(n);gdTok=null;closeDlg();toast('Google Drive getrennt');return}
+    const id=$('#gId').value.trim();if(!/\.apps\.googleusercontent\.com$/.test(id)){$('#gMsg').textContent='Die Client-ID endet auf „.apps.googleusercontent.com“.';return}
+    if(id!==c.gClient){setCfg({...cfg(),gClient:id,gOk:false,gFolder:''});gdTok=null}
+    b.disabled=true;$('#gMsg').innerHTML='<span class="spin"></span>Google-Anmeldung …';
+    try{await gdToken(cfg().gOk?'':'consent');await gdBackup(true);setCfg({...cfg(),gOk:true});closeDlg();toast('Google Drive verbunden und gesichert')}
+    catch(err){$('#gMsg').textContent=err.message||String(err);b.disabled=false}}}
 $('#backupBtn').onclick=backup;$('#importBtn').onclick=openImport;
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 resetForm();
