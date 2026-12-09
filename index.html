@@ -390,7 +390,8 @@ const $=s=>document.querySelector(s);
 document.addEventListener('contextmenu',e=>{if(!e.target.closest('input,textarea,select,[contenteditable]'))e.preventDefault()});
 document.addEventListener('selectstart',e=>{if(!e.target.closest||!e.target.closest('input,textarea,select,[contenteditable]'))e.preventDefault()});
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const num=v=>{if(typeof v==='number')return isFinite(v)&&v>0?v:0;let s=String(v??'').trim().replace(/\s/g,'');if(/^\d{1,3}(\.\d{3})+(,\d*)?$/.test(s))s=s.replace(/\./g,'');const n=parseFloat(s.replace(',','.'));return isFinite(n)&&n>0?n:0};
+const numS=v=>{if(typeof v==='number')return isFinite(v)&&v>0?v:0;let s=String(v??'').trim().replace(/\s/g,'');if(!s.includes('.'))s=s.replace(',','.');const n=parseFloat(s);return isFinite(n)&&n>0?n:0};
+const num=v=>{if(typeof v==='number')return isFinite(v)&&v>0?v:0;let s=String(v??'').trim().replace(/\s/g,'');if(/^[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(s))s=s.replace(/\./g,'');const n=parseFloat(s.replace(',','.'));return isFinite(n)&&n>0?n:0};
 /* Zahl für Eingabefelder: Komma als Dezimalzeichen, kein Tausenderpunkt */
 const fi=(v,d=0)=>String(Math.round((+v||0)*10**d)/10**d).replace('.',',');
 const pad=n=>String(n).padStart(2,'0');
@@ -739,7 +740,7 @@ $('#waterCard').addEventListener('click',async e=>{const u=e.target.closest('[da
 const hm=m=>{const d=new Date(m.ts);return pad(d.getHours())+':'+pad(d.getMinutes())+' Uhr'};
 const CUP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14l-1.6 16H6.6z"/><path d="M5.6 9h12.8"/></svg>';
 function dishesHTML(m){return(m.items||[]).map((it,i)=>`<details class="dish${it.unit==='ml'?' drink':''}"><summary class="lp" data-lp="dish" data-i="${i}"><span class="dn">${it.unit==='ml'?`<span class="drk" title="Getränk">${CUP}</span>`:''}<b>${esc(it.name)}</b> <span class="mut">· ${f(it.amount)} ${esc(it.unit||'g')}</span></span><span class="dk">${f(iv(it,'kcal'))} kcal</span></summary>
-    <div class="dbody">${String(it.name||'').length>34?`<div class="small" style="font-weight:600">${esc(it.name)}</div>`:''}${it.brand?`<div class="small mut">${esc(it.brand)}</div>`:''}<div class="macro">${macroLine(it)}</div>${partsHTML(it)}
+    <div class="dbody">${String(it.name||'').length>34?`<div class="small" style="font-weight:600">${esc(it.name)}</div>`:''}${it.brand?`<div class="small mut">${esc(it.brand)}</div>`:''}<div class="macro">${macroLine(it)}</div>${(w=>w?`<div class="small" style="color:var(--at,#b45309)">⚠ ${esc(w)} Im Zweifel löschen und neu eintragen.</div>`:'')(itemIssue(it))}${partsHTML(it)}
     <button class="chip" data-act="nut" data-i="${i}" style="justify-self:start">Alle Nährwerte anzeigen ›</button></div></details>`).join('')+
    (m.satiety?'':`<div style="margin-top:8px"><button class="chip" data-act="sat">Wie satt warst du nach dem ${esc(m.type)}?</button></div>`)}
 const closedSec=new Set();
@@ -1039,7 +1040,27 @@ Nahrungsergänzungsmittel (z. B. Vitamin-D-Kapseln, Magnesium-Brausetabletten, O
 Antworte NUR mit JSON in dieser Form:
 {"dish_name":"","intake":[],"items":[{"dish":"","name":"","brand":"","source":"","confidence":0.0,"amount":0,"unit":"g","portion_hint":"","per100":${PER},"fvl":0,"nova":1,"components":[{"name":"","amount":0,"unit":"g","per100":${PER},"fvl":0,"nova":1}],"alternatives":[],"question":"","read_from_image":""}]}
 Einheiten in per100: kcal; Gramm für protein, fat, satfat, carbs, sugar, fiber, salt, water, alcohol; Milligramm für vitc, calcium, iron, magnesium, potassium, zinc, chol, b1, b2, b6, vite, chloride, fluoride, copper, manganese, phosphorus, sulfur; Mikrogramm für vitd, b12, folate, vita (Retinol-Äquivalente), iodine, selenium. Ist ein Wert völlig unbekannt, lass das Feld weg statt 0 zu schreiben. Fülle Vitamine und Mineralstoffe immer mit realistischen Schätzwerten. "fvl" ist der Anteil an Obst, Gemüse, Hülsenfrüchten und Nüssen in Prozent (0–100), "nova" der Verarbeitungsgrad nach NOVA (1 unverarbeitet, 2 Küchenzutat, 3 verarbeitet, 4 stark verarbeitet, z. B. Chips, Softdrinks, Fertiggerichte, Süßwaren, Wurst).`;
-const normPer=p=>{const o={};NUT.forEach(n=>o[n.k]=num(p?.[n.k]));EXTK.forEach(k=>{if(p&&p[k]!=null&&p[k]!==''&&isFinite(parseFloat(p[k])))o[k]=Math.max(0,parseFloat(p[k]))});return o};
+/* Höchstwerte pro 100 g (physikalisch bzw. bei echten Lebensmitteln kaum überschreitbar) */
+const PMAX={kcal:900,protein:100,fat:100,satfat:100,carbs:100,sugar:100,fiber:100,salt:100,water:100,alcohol:100,vitc:2000,calcium:2000,iron:100,magnesium:1000,potassium:5000,zinc:100,vitd:100,b12:100,folate:3000,chol:3000,vita:30000,b1:20,b2:20,b6:20,vite:200,chloride:61000,fluoride:10,iodine:5000,copper:15,manganese:70,phosphorus:2000,selenium:2000,sulfur:2000};
+/* früherer Lesefehler: 0,107 wurde als 107 gelesen (Tausenderpunkt). Solche Werte zurückrechnen, sonst auf den Höchstwert begrenzen */
+const plaus=(k,v)=>{const m=PMAX[k];return m&&v>m?m:v};
+const consist=o=>{if(o.sugar>o.carbs&&o.carbs>0)o.sugar=o.carbs;if(o.satfat>o.fat&&o.fat>0)o.satfat=o.fat;return o};
+const normPer=p=>{const o={};NUT.forEach(n=>o[n.k]=plaus(n.k,numS(p?.[n.k])));EXTK.forEach(k=>{if(p&&p[k]!=null&&p[k]!==''&&isFinite(parseFloat(String(p[k]).replace(/^([^.]*),/,'$1.'))))o[k]=plaus(k,numS(p[k]))});return consist(o)};
+/* Abgleich: passen kcal zu den Makros, ist die Summe der Bestandteile ≤ 100 g? Liefert einen Hinweis oder '' */
+const REAL={salt:[10,'Salz','g',/salz|brühe|bouillon|fond|soja|sojas|würz|miso|fisch.?sauce|sardell|anchov|gewürz|kapern|oliven|pökel|speck|schinken|brühpulver/i],vitd:[30,'Vitamin D','µg',/lebertran|tran/i],b12:[60,'Vitamin B12','µg',/leber|niere|muschel|hefe/i],iron:[30,'Eisen','mg',/leber|blutwurst|gewürz|kakao|hefe|curry|thymian|kurkuma/i]};
+function realIssue(o,name){if(!o)return'';for(const[k,[m,l,u,ok]]of Object.entries(REAL))if((+o[k]||0)>m&&!ok.test(name||''))return`${l} mit ${f(o[k],1)} ${u} pro 100 g${name?' bei „'+name+'“':''} ist unrealistisch hoch.`;return''}
+function perIssue(o,name){if(!o)return'';const ri=realIssue(o,name);if(ri)return ri;const m=(+o.protein||0)+(+o.fat||0)+(+o.carbs||0)+(+o.fiber||0)+(+o.alcohol||0)+(+o.salt||0);if(m>105)return'Die Nährwerte ergeben zusammen mehr als 100 g pro 100 g.';
+  const calc=4*(+o.protein||0)+9*(+o.fat||0)+4*(+o.carbs||0)+2*(+o.fiber||0)+7*(+o.alcohol||0),k=+o.kcal||0;if(Math.max(k,calc)>60&&Math.abs(k-calc)>Math.max(60,.35*Math.max(k,calc)))return`Die Kalorien (${f(k)} kcal) passen nicht zu den Makros (≈ ${f(calc)} kcal).`;return''}
+/* Bestehende Einträge reparieren (einmalig, Kennung im Profil) */
+function fixPer(o){let ch=false;if(!o||typeof o!=='object')return false;for(const[k,v]of Object.entries(o)){const m=PMAX[k];if(m&&typeof v==='number'&&v>m){o[k]=k!=='kcal'&&Number.isInteger(v)&&v/1000<=m?v/1000:m;ch=true}}const s0=o.sugar,f0=o.satfat;consist(o);return ch||s0!==o.sugar||f0!==o.satfat}
+function itemIssue(it){return(it.parts||[]).map(c=>realIssue(c.per100,c.name)).find(Boolean)||perIssue(it.per100,it.name)}
+function fixItem(it){let ch=fixPer(it.per100);const ps=it.parts||[];let pc=false;ps.forEach(c=>{if(fixPer(c.per100))pc=true});
+  if(pc&&!it.pw&&!it.edited){const a=aggPer(ps);NUT.forEach(n=>{const was=+it.per100[n.k]||0;if(Math.abs(was-a[n.k])>1e-9&&(was>a[n.k]*1.5||was<a[n.k]/1.5))it.per100[n.k]=a[n.k]})}
+  return ch||pc}
+async function repairData(){if(!S.profile||S.profile.fix3>=2)return;let n=0;
+  for(const m of S.meals){let ch=false;(m.items||[]).forEach(it=>{if(fixItem(it))ch=true});if(ch){n++;await put('meals',m,true)}}
+  for(const r of S.recipes||[]){if(r.item&&fixItem(r.item)){n++;await put('recipes',r,true)}}
+  S.profile.fix3=2;await put('profile',S.profile,true);if(n)setTimeout(()=>toast(n===1?'1 Eintrag mit falsch gelesenen Nährwerten korrigiert':n+' Einträge mit falsch gelesenen Nährwerten korrigiert'),1200)}
 /* gewichteter Mittelwert pro 100 g; Zusatzwerte nur, wenn alle Bestandteile sie haben */
 function aggPer(list){const tot=list.reduce((s,x)=>s+x.amount,0)||1,o={};NUT.forEach(n=>o[n.k]=list.reduce((s,x)=>s+(+x.per100[n.k]||0)*x.amount,0)/tot);EXTK.forEach(k=>{if(list.every(x=>x.per100[k]!=null))o[k]=list.reduce((s,x)=>s+x.per100[k]*x.amount,0)/tot});return o}
 function normItem(x){
@@ -1047,6 +1068,7 @@ function normItem(x){
   let per100=normPer(x?.per100),amount=num(x?.amount),uq='';
   const ux=String(x?.unit||'g').trim().toLowerCase();if(ux&&ux!=='g'&&ux!=='ml'&&ux!=='gramm'){uq=`Claude nannte „${f(amount,1)} ${String(x.unit).slice(0,20)}“. Bitte die Menge in ${/l$/.test(ux)?'ml':'g'} prüfen.`;amount=0}
   if(parts.length>1){const tot=parts.reduce((s,c)=>s+c.amount,0);per100=aggPer(parts);if(!amount)amount=tot}
+  const iss=parts.map(c=>realIssue(c.per100,c.name)).find(Boolean)||perIssue(per100,String(x?.name||''));if(iss)uq=(uq?uq+' ':'')+iss+' Bitte Werte prüfen.';
   return{dish:String(x?.dish||'').slice(0,120),name:String(x?.name||'Unbekanntes Lebensmittel').slice(0,120),brand:String(x?.brand||'').slice(0,80),source:String(x?.source||'Schätzung').slice(0,60),confidence:uq?Math.min(.3,cl(+x?.confidence||0)):cl(+x?.confidence||0),amount:amount||100,unit:x?.unit==='ml'||/^(l|liter|cl|dl)$/.test(ux)?'ml':'g',hint:(uq||String(x?.portion_hint||'')).slice(0,140),alts:Array.isArray(x?.alternatives)?x.alternatives.slice(0,3).map(a=>String(a).slice(0,80)):[],q:String(x?.question||'').slice(0,300),seen:String(x?.read_from_image||'').slice(0,500),per100,parts:parts.length>1?parts:[],...(parts.length>1?{}:{fvl:Math.min(100,num(x?.fvl)),nova:Math.min(4,Math.round(num(x?.nova)))})}}
 function normIntake(x){const nut={};const p=x?.per_unit||{};ALLK().forEach(k=>{const v=parseFloat(String(p[k]??'').replace(',','.'));if(isFinite(v)&&v>0)nut[k]=v});
   return{kind:x?.kind==='medication'?'med':'supp',name:String(x?.name||'').slice(0,120),brand:String(x?.brand||'').slice(0,80),dose:num(x?.dose)||1,unit:String(x?.unit||'Stück').slice(0,30),nut:x?.kind==='medication'?{}:nut,note:String(x?.note||'').slice(0,240)}}
@@ -1218,7 +1240,7 @@ async function analyzeRecipe(r,att={}){if(!sample)throw new Error('Claude ist no
   const raw=parts.reduce((s,c)=>s+c.amount,0),total=num(v?.total_cooked_g)||raw,sv=Math.max(1,r.servings||1),pw=Math.round(total/sv);
   let per100=normPer(v?.per100_cooked);if(!(per100.kcal>0))per100=aggPer(parts);
   const mt=(Array.isArray(v?.meal_types)?v.meal_types:[]).filter(t=>MEALS.includes(t));
-  return{applied:(Array.isArray(v?.applied)?v.applied:[]).map(x=>String(x||'').slice(0,200)).filter(Boolean).slice(0,10),servings:r.servings,ing:r.ing,prep:r.prep,name:(r.name||String(v?.name||'Eigenes Rezept')).slice(0,120),types:r.types&&r.types.length?r.types:mt,total:Math.round(total),raw:Math.round(raw),notes:String(v?.notes||'').slice(0,400),
+  return{applied:(Array.isArray(v?.applied)?v.applied:[]).map(x=>String(x||'').slice(0,200)).filter(Boolean).slice(0,10),servings:r.servings,ing:r.ing,prep:r.prep,name:(r.name||String(v?.name||'Eigenes Rezept')).slice(0,120),types:r.types&&r.types.length?r.types:mt,total:Math.round(total),raw:Math.round(raw),notes:(String(v?.notes||'')+((parts.map(c=>realIssue(c.per100,c.name)).find(Boolean)||perIssue(per100))?' ⚠ '+(parts.map(c=>realIssue(c.per100,c.name)).find(Boolean)||perIssue(per100))+' Bitte Werte prüfen.':'')).slice(0,400),
     item:{name:'',brand:'',source:'Eigenes Rezept',confidence:1,amount:pw,pw,unit:'g',hint:'1 Portion',alts:[],q:'',seen:'',per100,
       parts:parts.map(c=>({...c,amount:Math.round(c.amount/sv*10)/10})),fvl:Math.min(100,num(v?.fvl)),nova:Math.min(4,Math.max(1,Math.round(num(v?.nova)||3)))}}}
 function rzItem(r){return{...clean(r.item),name:r.name,recipe:r.id}}
@@ -1886,6 +1908,7 @@ resetForm();
   await connect();
   try{await load()}catch(e){$('#v-load').innerHTML=`<p class="warnbox">Deine Daten konnten nicht geladen werden (${esc(e.message||e)}). Bitte lade die Seite neu. Es wurde nichts verändert.</p>`;return}
   try{await consolidate()}catch(e){}
+  try{await repairData()}catch(e){}
   try{await freezeTargets()}catch(e){}
   loaded=true;anchor=pd(ldToday());resetForm();route();
   sample=mkSample();canImg=!!sample;snapshot();gdStart();stUpdate();draftRestore();onbStart();document.addEventListener('visibilitychange',()=>{if(document.hidden)snapshot();else stUpdate()});
