@@ -272,6 +272,7 @@ footer{color:var(--mut);font-size:13px;padding:10px 0 30px}
   <div id="wReminder"></div>
   <div class="card" id="dayGoals"></div>
   <div class="card" id="waterCard"></div>
+  <div class="card" id="stepsCard"></div>
   <div id="mealsBox"></div>
   <p class="small mut" style="text-align:center;margin:14px 0 0">Antippen für Details · lange drücken für Optionen</p>
 </section>
@@ -406,7 +407,7 @@ const SAT=['','Noch hungrig','Leicht satt','Angenehm satt','Sehr satt','Überfü
 const PAL=[[1.2,'Kaum Bewegung (sitzend, kein Sport)'],[1.4,'Wenig aktiv (Bürojob, wenig Sport)'],[1.6,'Mäßig aktiv (Bürojob und 2–3× Sport pro Woche)'],[1.8,'Aktiv (stehender Beruf oder 4–5× Sport pro Woche)'],[2.0,'Sehr aktiv (körperliche Arbeit oder täglich Sport)']];
 const GOALS={halten:'Gewicht halten',abnehmen:'Abnehmen (ca. 0,5 kg pro Woche)',zunehmen:'Zunehmen',muskel:'Muskelaufbau'};
 
-let S={profile:null,meals:[],weights:[],tips:[],water:[],reports:[],intake:[]};
+let S={profile:null,meals:[],weights:[],tips:[],water:[],reports:[],intake:[],steps:[]};
 let db=null,uid=null,mode='local',sample=null,canImg=false,loaded=false;
 let per='tag',anchor=new Date(),draft=[],imgs=[];
 
@@ -430,13 +431,14 @@ async function load(){
     try{S.water=await docs(base()+'/lists/water')}catch(e){S.water=[]}
     try{S.reports=await docs(base()+'/lists/reports')}catch(e){S.reports=[]}
     try{S.intake=await docs(base()+'/lists/intake')}catch(e){S.intake=[]}
+    try{S.steps=await docs(base()+'/lists/steps')}catch(e){S.steps=[]}
     /* Einträge, die ohne Verbindung nur im Browser gespeichert wurden, jetzt hochladen */
     const l=lsGet();let up=0;
     try{if(l.profile&&!S.profile){S.profile=l.profile;await db.collection(base()).doc('profile').set(clean(l.profile));up++}
-      for(const[c,arr]of[['meals',l.meals],['weights',l.weights],['water',l.water],['tips',l.tips],['reports',l.reports],['intake',l.intake]]){const have=new Set((S[c]||[]).map(x=>x.id));for(const x of arr||[]){if(x&&x.id&&!have.has(x.id)){await db.collection(base()+'/lists/'+c).doc(x.id).set(clean(x));S[c].push(x);up++}}}
+      for(const[c,arr]of[['meals',l.meals],['weights',l.weights],['water',l.water],['tips',l.tips],['reports',l.reports],['intake',l.intake],['steps',l.steps]]){const have=new Set((S[c]||[]).map(x=>x.id));for(const x of arr||[]){if(x&&x.id&&!have.has(x.id)){await db.collection(base()+'/lists/'+c).doc(x.id).set(clean(x));S[c].push(x);up++}}}
       if(l.profile||l.meals||l.weights||l.water){try{localStorage.removeItem(LS)}catch(e){}}
       if(up)setTimeout(()=>toast(up+' lokal gespeicherte Einträge übertragen'),800)}catch(e){}
-  }else{const l=lsGet();S.profile=l.profile||null;S.meals=l.meals||[];S.weights=l.weights||[];S.tips=l.tips||[];S.water=l.water||[];S.reports=l.reports||[];S.intake=l.intake||[]}
+  }else{const l=lsGet();S.profile=l.profile||null;S.meals=l.meals||[];S.weights=l.weights||[];S.tips=l.tips||[];S.water=l.water||[];S.reports=l.reports||[];S.intake=l.intake||[];S.steps=l.steps||[]}
 }
 async function put(coll,obj){
   try{if(mode==='db'){const c=coll==='profile'?base():base()+'/lists/'+coll;await db.collection(c).doc(obj.id).set(clean(obj))}else lsPut();return true}
@@ -448,16 +450,17 @@ async function del(coll,id){
 
 /* ---------- Zielwerte ---------- */
 function curWeight(){const w=[...S.weights].sort((a,b)=>a.date<b.date?1:-1)[0];return w?w.kg:(+S.profile?.weight||70)}
-function targets(p=S.profile||{}){
+function targets(p=S.profile||{},day){
   const w=curWeight(),a=+p.age||30,h=+p.height||175,sx=p.sex,m=sx==='m',fe=sx==='w';
   const bmr=10*w+6.25*h-5*a+(m?5:fe?-161:-78),tdee=bmr*(+p.pal||1.4);
   const g={halten:0,abnehmen:-500,zunehmen:300,muskel:250}[p.goal]||0;
   let kcal=Math.max(m?1500:1200,tdee+g+(+p.kcalAdjust||0));
   if(+p.kcalOverride>0)kcal=+p.kcalOverride;
+  const sb=day?stepBonus(day,p,w,h):0;kcal+=sb;
   kcal=Math.round(kcal/10)*10;
   const pf=+p.proteinFactor||(a>=65?1.0:(p.goal==='muskel'||p.goal==='abnehmen')?1.2:0.8);
   const T={kcal,protein:pf*w,fat:kcal*.35/9,satfat:kcal*.10/9,carbs:kcal*.5/4,sugar:kcal*.10/4,fiber:30,salt:6,vitc:m?110:fe?95:100,calcium:1000,iron:fe&&a<51?15:11,magnesium:m?350:fe?300:325,potassium:4000,zinc:m?14:fe?8:11,vitd:20,b12:4,folate:300};
-  return{T,bmr,tdee,pf,w,g};
+  return{T,bmr,tdee,pf,w,g,sb};
 }
 function status(n,v,t,run){const s=status0(n,v,t);return run&&(s[0]==='low'||s[0]==='mid')?['ref','bisher']:s}
 function status0(n,v,t){const r=t?v/t:0;
@@ -559,11 +562,11 @@ const itTot=it=>Object.fromEntries(NUT.map(x=>[x.k,iv(it,x.k)]));
 function barRow(x,v,t,run){const[c]=status(x,v,t,run),p=t?v/t:0;return`<div class="br"><div class="t"><b>${x.n}</b><span>${f(v)} / ${f(t)} ${x.u} · ${f(p*100)} %</span></div><div class="bar"><i class="${c}" style="width:${(Math.min(p,1.3)/1.3*100).toFixed(1)}%"></i><u></u></div></div>`}
 function renderHeute(){
   document.querySelectorAll('#perSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===per));
-  const r=range(),days=r.map(ymd),today=ldToday(),{T}=targets(),running=per==='tag'&&days[0]===today;
+  const r=range(),days=r.map(ymd),today=ldToday(),{T}=targets(undefined,per==='tag'?ymd(r[0]):null),running=per==='tag'&&days[0]===today;
   $('#plabel').innerHTML=plabel(r,true);
   const multi=per!=='tag',logged=days.filter(d=>S.meals.some(m=>m.date===d)&&(!multi||d<today)),n=logged.length;
   const tots=logged.map(dayTot),allT=logged.map(dayAll),sum={},avg={},sup={};NUT.forEach(x=>{sum[x.k]=allT.reduce((s,t)=>s+t[x.k],0);avg[x.k]=n?sum[x.k]/n:0;sup[x.k]=n?logged.reduce((s,d)=>s+suppTot(d)[x.k],0)/n:0});
-  const sc=n?tots.reduce((s,t,i)=>s+dayScore(t,T,dayQ(logged[i])),0)/n:null;
+  const sc=n?tots.reduce((s,t,i)=>s+dayScore(t,targets(undefined,logged[i]).T,dayQ(logged[i])),0)/n:null;
   gauge(sc);$('#score').textContent=sc==null?'–':Math.round(sc);$('#verdict').textContent=sc==null?'Noch keine Einträge':verdict(sc);
   $('#scoreNote').textContent=running?'Der Tag läuft noch. Der Wert steigt, sobald alle Mahlzeiten eingetragen sind.':multi&&n?`Ø aus ${n===1?'1 protokolliertem Tag':n+' protokollierten Tagen'}${days.includes(today)?' (heute zählt ab morgen mit)':''}`:'';
   const ms=S.meals.filter(m=>days.includes(m.date)),sats=ms.filter(m=>m.satiety).map(m=>m.satiety),sAvg=sats.length?sats.reduce((a,b)=>a+b,0)/sats.length:0;
@@ -654,6 +657,23 @@ function renderWaterSum(days){const today=ldToday();
   if(days.length===1){const t=wTot(days[0]);$('#waterSum').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Wasser</h2><span class="small mut">Ziel mind. 1,5 L</span></div><div class="big" style="margin-top:6px">${fL(t)} <small>/ 1,5 L</small></div><div class="wbar"><i style="width:${Math.min(100,t/W_GOAL*100).toFixed(1)}%"></i></div>`;return}
   const v=days.filter(x=>x<today),vals=v.map(wTot),n=vals.filter(x=>x>0).length,avg=n?vals.reduce((a,b)=>a+b,0)/n:0,ok=vals.filter(x=>x>=W_GOAL).length;
   $('#waterSum').innerHTML=`<h2>Wasser</h2><div class="big">${fL(avg)} <small>Ø pro Tag</small></div><div class="wbar"><i style="width:${Math.min(100,avg/W_GOAL*100).toFixed(1)}%"></i></div><p class="small mut" style="margin:8px 0 0">An ${ok} von ${v.length} abgeschlossenen Tagen mindestens 1,5 L getrunken (Empfehlung der DGE).</p>`}
+/* ---------- Schritte ---------- */
+const stepsOf=d=>{const x=(S.steps||[]).find(y=>y.date===d);return x?+x.steps||0:null};
+const stepBase=p=>Math.max(0,Math.round(((+p.pal||1.4)-1.2)/.2*3000+2000)); /* im Aktivitätsfaktor schon enthaltene Schritte */
+function stepBonus(d,p=S.profile||{},w=curWeight(),h=+p.height||175){const st=stepsOf(d);if(!st)return 0;const extra=st-stepBase(p);if(extra<=0)return 0;
+  return Math.round(.5*w*extra*.415*h/100/1000)} /* ca. 0,5 kcal pro kg und km, Schrittlänge 41,5 % der Größe */
+function renderStepsDay(d){const st=stepsOf(d),b=stepBonus(d),base=stepBase(S.profile||{}),src=(S.steps||[]).find(y=>y.date===d)?.src;
+  $('#stepsCard').innerHTML=`<div class="row" style="justify-content:space-between;align-items:center;gap:10px"><div><h2 style="margin:0">Schritte</h2>
+   <div class="small mut" style="margin-top:2px">${st==null?'Noch nichts eingetragen':b>0?`≈ +${f(b)} kcal mehr Spielraum heute`:`bis ${f(base)} Schritte steckt schon im Kalorienziel`}${src==='hc'?' · automatisch':''}</div></div>
+   <div style="display:flex;align-items:center;gap:10px"><b class="big" style="font-size:24px">${st==null?'–':f(st)}</b><button class="wbtn" data-st="edit">${st==null?'Eintragen':'Ändern'}</button></div></div>`}
+$('#stepsCard')?.addEventListener('click',e=>{if(!e.target.closest('[data-st=edit]'))return;const d=ymd(anchor);if(d>ldToday()){toast('Für künftige Tage kann nichts eingetragen werden');return}const cur=stepsOf(d);
+  openDlg(`<h2 id="dlgT">Schritte am ${esc(dayLabel(pd(d)))}</h2><label>Anzahl Schritte<input id="stN" inputmode="numeric" placeholder="z. B. 8000" value="${cur??''}"></label><p class="small mut" style="margin:8px 0 0">Bis ${f(stepBase(S.profile||{}))} Schritte sind in deinem Aktivitätsfaktor schon enthalten. Alles darüber erhöht dein Kalorienziel für diesen Tag.</p>
+   <div class="row" style="margin-top:14px;justify-content:flex-end">${cur!=null?'<button class="ghost" data-a="rm">Entfernen</button>':''}<button class="ghost" data-a="n">Abbrechen</button><button class="pri" data-a="y">Speichern</button></div>`);
+  setTimeout(()=>$('#stN')?.focus(),50);$('#stN').onkeydown=k=>{if(k.key==='Enter')$('#dlg [data-a=y]').click()};
+  $('#dlg').onclick=async e2=>{const c=e2.target.closest('button[data-a]');if(!c)return;const a=c.dataset.a;if(a==='n')return closeDlg();const id='st-'+d;
+    if(a==='rm'){closeDlg();S.steps=(S.steps||[]).filter(x=>x.id!==id);await del('steps',id);rerender();toast('Schritte entfernt');return}
+    const n=Math.round(num($('#stN').value));if(!(n>=0&&n<=150000)){toast('Bitte eine Zahl zwischen 0 und 150.000 eingeben');return}closeDlg();
+    const x={id,date:d,steps:n,src:'manual',ts:Date.now()};S.steps=(S.steps||[]).filter(y=>y.id!==id).concat(x);if(!(await put('steps',x)))return;rerender();toast(f(n)+' Schritte gespeichert')}});
 function renderWaterDay(d){const t=wTot(d),last=S.water.filter(w=>w.date===d).sort((a,b)=>b.ts-a.ts)[0];
   $('#waterCard').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Wasser</h2><span class="small mut">Ziel mind. 1,5 L</span></div>
    <div class="big" style="margin-top:6px">${fL(t)} <small>/ 1,5 L</small></div><div class="wbar"><i style="width:${Math.min(100,t/W_GOAL*100).toFixed(1)}%"></i></div>
@@ -702,9 +722,9 @@ function intakeDlg(id){const x=fillNut((S.intake||[]).find(y=>y.id===id));if(!x)
   $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-x]');if(!b)return;closeDlg();if(b.dataset.x==='del'){S.intake=S.intake.filter(y=>y!==x);await del('intake',x.id);rerender();toast('„'+x.name+'“ gelöscht',async()=>{S.intake.push(x);await put('intake',x);rerender()})}}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-intake]');if(b)intakeDlg(b.dataset.intake)});
 function dayLabel(d){const t=ldToday(),y=ymd(addD(pd(t),-1)),s=ymd(d);return s===t?'Heute':s===y?'Gestern':DN[d.getDay()].slice(0,2)+', '+d.getDate()+'. '+MN[d.getMonth()].slice(0,3)+'.'}
-function renderTagebuch(){const d=ymd(anchor),today=ldToday(),run=d===today,{T}=targets(),t=dayTot(d),N=k=>NUT.find(x=>x.k===k);
+function renderTagebuch(){const d=ymd(anchor),today=ldToday(),run=d===today,{T}=targets(undefined,d),t=dayTot(d),N=k=>NUT.find(x=>x.k===k);
   $('#dayGoals').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Ziele</h2><a href="#heute" data-go="tag" class="small" style="color:var(--g);font-weight:700;text-decoration:none">Alle Nährwerte ›</a></div><div class="bars">${['kcal','protein','carbs','fat'].map(k=>barRow(N(k),t[k],T[k],run)).join('')}</div>`;
-  renderWaterDay(d);
+  renderWaterDay(d);renderStepsDay(d);
   const md=dayMeals(d);$('#mealsBox').innerHTML=MEALS.map(type=>sectionHTML(type,md.filter(m=>m.type===type))).join('')+suppCardHTML(d);
   const rh=S.profile?.wRem||'taeglich',last=[...S.weights].sort((a,b)=>a.date<b.date?1:-1)[0],ago=last?(pd(today)-pd(last.date))/864e5:99,due=rh==='taeglich'?1:rh==='woechentlich'?7:1e9;
   $('#wReminder').innerHTML=run&&ago>=due?`<p class="warnbox" style="margin:10px 0 0">${rh==='woechentlich'?'Seit einer Woche':'Heute noch'} kein Gewicht eingetragen. <a href="#gewicht">Gewicht eintragen</a></p>`:'';
@@ -771,7 +791,7 @@ $('#perSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(
 const shift=k=>{if(per==='tag')anchor=addD(anchor,k);else if(per==='woche')anchor=addD(anchor,7*k);else anchor=new Date(anchor.getFullYear(),anchor.getMonth()+k,1);renderHeute()};
 /* Kalender: Vollbild, Tage in Tacho-Farbe */
 const SCOL=['#ef5b45','#f59a3c','#f5c84a','#9bd06a','#2fb072'],sBand=s=>Math.min(4,Math.floor(cl(s/100)*5));
-function dayScoreOf(d){if(!S.meals.some(m=>m.date===d))return null;return dayScore(dayTot(d),targets().T,dayQ(d))}
+function dayScoreOf(d){if(!S.meals.some(m=>m.date===d))return null;return dayScore(dayTot(d),targets(undefined,d).T,dayQ(d))}
 let calM=null,calSel=null;
 function openCal(){const a=anchor;calM=new Date(a.getFullYear(),a.getMonth(),1);calSel=per==='tag'?ymd(a):null;renderCal()}
 function renderCal(){const y=calM.getFullYear(),mo=calM.getMonth(),n=new Date(y,mo+1,0).getDate(),off=(calM.getDay()+6)%7,td=ldToday();
@@ -787,7 +807,7 @@ function renderCal(){const y=calM.getFullYear(),mo=calM.getMonth(),n=new Date(y,
     if(c==='x')return calOut();if(c==='pm'||c==='nm')return calSlide(c==='nm'?1:-1);
     if(c==='open'){const d=b.dataset.d;per='tag';anchor=pd(d);renderHeute();scrollTo(0,0);calOut();return}
     if(b.dataset.d){calSel=b.dataset.d;$('#dlg .calg .sel')?.classList.remove('sel');b.classList.add('sel');$('#calPv').innerHTML=calPreview(calSel);$('#calPv').scrollIntoView({block:'nearest',behavior:'smooth'})}}}
-function calPreview(d){const sc=dayScoreOf(d),dt=pd(d),{T}=targets(),run=d===ldToday();
+function calPreview(d){const sc=dayScoreOf(d),dt=pd(d),{T}=targets(undefined,d),run=d===ldToday();
   const head=`<div class="pvh"><b>${DN[dt.getDay()]}, ${dt.getDate()}. ${MN[dt.getMonth()]}</b>${sc!=null?`<span class="pvs" style="background:${SCOL[sBand(sc)]};color:${sBand(sc)===0||sBand(sc)===4?'#fff':'#16261d'}">${Math.round(sc)}</span>`:''}</div>`;
   if(sc==null)return`<div class="calpv">${head}<p class="mut" style="margin:6px 0 0">An diesem Tag ist nichts eingetragen.</p></div>`;
   const t=dayTot(d),ms=dayMeals(d),wt=(S.water||[]).filter(w=>w.date===d).reduce((a,w)=>a+(+w.ml||0),0);
@@ -1367,7 +1387,7 @@ function openKeyDlg(){const c=cfg();openDlg(`<h2 id="dlgT" style="margin-top:0">
     const cr=num($('#kCredit').value),old=cfg();setCfg({...old,key,model:$('#kModel').value,keyExp:$('#kExp').value||'',...(cr!==(old.credit||0)?{credit:cr||0,spent:0}:{})});const s1=mkSample();b.disabled=true;$('#kMsg').innerHTML='<span class="spin"></span>Verbindung wird getestet …';
     try{await s1('Antworte nur mit dem Wort OK.');closeDlg();aiReady();toast('Claude ist eingerichtet')}
     catch(err){$('#kMsg').textContent=err.message||String(err);b.disabled=false;aiReady()}}}
-const COLLS=['meals','weights','water','tips','reports','intake'];
+const COLLS=['meals','weights','water','tips','reports','intake','steps'];
 function importData(o){if(!o||typeof o!=='object'||(!o.profile&&!COLLS.some(c=>Array.isArray(o[c]))))throw new Error('Das sieht nicht nach Daten aus dem Ernährungstagebuch aus.');
   let n=0;const bak=clean(S);
   if(o.profile&&typeof o.profile==='object'){S.profile={...(S.profile||{}),...o.profile,id:'profile'}}
@@ -1414,7 +1434,7 @@ async function openSnaps(){let l=[];try{l=await snapList()}catch(e){}
     if(a==='dl'&&x){const f=new File([x.data],'ernaehrungstagebuch-'+x.day+'.json',{type:'application/json'});try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(err){if(err&&err.name==='AbortError')return}
       const el=document.createElement('a');el.href=URL.createObjectURL(f);el.download=f.name;document.body.append(el);el.click();el.remove();return}
     if(a==='rs'&&x){if(armed!==x.id){armed=x.id;$('#sMsg').textContent='Nochmal auf „Zurückholen“ tippen: Deine jetzigen Daten werden durch diesen Stand ersetzt. Der jetzige Stand wird vorher selbst gesichert.';return}
-      await snapshot('vor dem Zurückholen',true);const o=JSON.parse(x.data);S={profile:null,meals:[],weights:[],tips:[],water:[],reports:[],...o};lsPut();closeDlg();anchor=pd(ldToday());rerender();toast('Sicherung vom '+fmtD(x.day)+' zurückgeholt')}}}
+      await snapshot('vor dem Zurückholen',true);const o=JSON.parse(x.data);S={profile:null,meals:[],weights:[],tips:[],water:[],reports:[],intake:[],steps:[],...o};lsPut();closeDlg();anchor=pd(ldToday());rerender();toast('Sicherung vom '+fmtD(x.day)+' zurückgeholt')}}}
 /* Google Drive: tägliche Sicherung in den Ordner „Ernährungstagebuch-Sicherungen“, die letzten 4 bleiben.
    Zugriff nur auf Dateien, die diese App selbst angelegt hat (drive.file). */
 const GD_FOLDER='Ernährungstagebuch-Sicherungen',GD_KEEP=4,GD_API='https://www.googleapis.com/drive/v3/files';
