@@ -1663,7 +1663,7 @@ Je Abschnitt 2 bis 5 kurze Punkte.`,{modelTier:'complex'});
     if(!v||(!v.overview&&!secs.length))throw Object.assign(new Error('Claude hat keinen Bericht geliefert. Bitte später nochmal versuchen.'),{plain:true});
     const a=data.diese_woche_schnitt,doc={id:'r-'+w.start,start:w.start,end:w.end,created:Date.now(),overview:S1(v.overview),sections:secs,fazit:S1(v.fazit),tips:(Array.isArray(v.tips)?v.tips:[]).slice(0,6).map(S1).filter(Boolean),
       stats:{tage:a.tage,kcal:a.kcal||0,score:a.score??null,wasser:Math.round(w.days.reduce((s,d)=>s+wTot(d),0)/7)}};
-    S.reports=(S.reports||[]).filter(x=>x.id!==doc.id).concat(doc);await put('reports',doc);if(quiet)toast('Wochenbericht ist fertig (⋮ › Wochenberichte)')}
+    S.reports=(S.reports||[]).filter(x=>x.id!==doc.id).concat(doc);await put('reports',doc);if(quiet)toast('Wochenbericht ist fertig (⋮ › Wochenberichte)');ntDone(doc)}
   catch(e){repErr=aiErr(e);if(user)toast(repErr)}finally{repBusy=false}
   if(!$('#v-heute').hidden)renderReport()}
 function repHTML(r){const st=r.stats||{};return`<div class="figs"><div><b>${st.tage??'–'} / 7</b><span>Tage eingetragen</span></div><div><b>${st.kcal?f(st.kcal):'–'}</b><span>Ø kcal pro Tag</span></div><div><b>${st.score??'–'}</b><span>Ø Tagesbewertung</span></div><div><b>${st.wasser?fL(st.wasser):'–'}</b><span>Ø Wasser pro Tag</span></div></div>
@@ -2019,35 +2019,50 @@ async function rzIncoming(){let t='';try{t=localStorage.getItem(RZK)||''}catch(e
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 /* ---------- Erinnerungen per Push (nur PWA). Die App plant die nächsten 7 Tage und schickt nur Uhrzeit + Text an den Push-Dienst. ---------- */
 const PUSH_URL='https://ernaehrung-push.tobiasweich06.workers.dev';
-IC.drop='<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>';IC.bell='<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>';
-const NT_DEF={on:false,drink:{on:true,every:2,from:'09:00',to:'21:00'},meals:{on:true,t:{'Frühstück':'08:00','Mittagessen':'12:30','Abendessen':'18:30','Snack':''}},report:{on:true,t:'10:00'},weigh:{on:true,t:'07:30'},backup:{on:true},quiet:{on:true,from:'22:00',to:'07:00'},nsPause:true};
-function ntCfg(){const o=cfg().nt||{},d=JSON.parse(JSON.stringify(NT_DEF));for(const k of Object.keys(d)){if(o[k]==null)continue;if(typeof d[k]==='object'&&typeof o[k]==='object')d[k]={...d[k],...o[k],...(typeof d[k].t==='object'?{t:{...d[k].t,...(o[k].t||{})}}:{})};else d[k]=o[k]}return d}
+IC.drop='<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>';IC.bell='<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>';IC.upd='<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>';
+/* Tag-Zeiten und eigene Zeiten für die Nachtschicht (ns…) */
+const NT_DEF={on:false,
+  meals:{on:true,miss:true,t:{'Frühstück':'08:00','Mittagessen':'12:30','Abendessen':'18:30','Snack':''},ns:{'Frühstück':'15:00','Mittagessen':'21:00','Abendessen':'03:00','Snack':''}},
+  drink:{on:true,goal:true,every:2,from:'09:00',to:'21:00',nsFrom:'15:00',nsTo:'07:00'},
+  weigh:{on:true,t:'07:30',ns:'14:30'},
+  report:{on:true,t:'10:00',done:true},
+  upd:{on:true},
+  backup:{on:true,days:7,t:'19:00'},
+  quiet:{on:true,from:'22:00',to:'07:00',nsFrom:'08:00',nsTo:'14:00'}};
+function ntCfg(){const o=cfg().nt||{},d=JSON.parse(JSON.stringify(NT_DEF));
+  for(const k of Object.keys(d)){const v=o[k];if(v==null)continue;if(typeof d[k]!=='object'){d[k]=v;continue}if(typeof v!=='object')continue;
+    for(const j of Object.keys(v)){if(d[k][j]&&typeof d[k][j]==='object'&&typeof v[j]==='object')d[k][j]={...d[k][j],...v[j]};else if(j in d[k])d[k][j]=v[j]}}
+  return d}
 const ntSet=n=>setCfg({...cfg(),nt:n});
 const pushUrl=()=>String(cfg().pushUrl||(PUSH_URL.startsWith('https://')?PUSH_URL:'')).replace(/\/+$/,'');
 const ntCan=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 const ntHm=s=>{const m=/^(\d{1,2}):(\d{2})$/.exec(s||'');return m?+m[1]*60+ +m[2]:null};
 const ntAtMin=(day,min)=>{const d=new Date(day);d.setHours(0,0,0,0);d.setMinutes(min);return d.getTime()};
-function ntQuiet(n,t){if(!n.quiet.on)return false;const a=ntHm(n.quiet.from),b=ntHm(n.quiet.to);if(a==null||b==null||a===b)return false;const d=new Date(t),m=d.getHours()*60+d.getMinutes();return a<b?m>=a&&m<b:m>=a||m<b}
-/* Plan der nächsten 7 Tage. Für heute zählt, was schon eingetragen ist. */
-function ntPlan(){const n=ntCfg();if(!n.on||!S.profile)return[];const now=Date.now(),out=[],td=ldToday(),base=new Date();base.setHours(0,0,0,0);
-  const add=(t,title,body,tag,url)=>{if(t>now+30e3&&t<now+7.5*864e5&&!ntQuiet(n,t))out.push({t,title,body,tag,url})};
-  const pause=n.nsPause&&nsOn();
+function ntQuiet(n,t,ns){if(!n.quiet.on)return false;const a=ntHm(ns?n.quiet.nsFrom:n.quiet.from),b=ntHm(ns?n.quiet.nsTo:n.quiet.to);if(a==null||b==null||a===b)return false;const d=new Date(t),m=d.getHours()*60+d.getMinutes();return a<b?m>=a&&m<b:m>=a||m<b}
+let ntVer='';async function ntVerGet(){try{const k=(await caches.keys()).filter(x=>/^et-/.test(x));ntVer=k.length===1?k[0].slice(3):ntVer}catch(e){}return ntVer}
+/* Plan der nächsten 7 Tage. Für heute zählt, was schon eingetragen ist. In der Nachtschicht gelten die Nachtschicht-Zeiten. */
+function ntPlan(){const n=ntCfg();if(!n.on||!S.profile)return[];const now=Date.now(),out=[],td=ldToday(),base=new Date(),ns=nsOn();base.setHours(0,0,0,0);
+  const add=(t,title,body,tag,url)=>{if(t>now+30e3&&t<now+7.5*864e5&&!ntQuiet(n,t,ns))out.push({t,title,body,tag,url})};
   for(let i=0;i<8;i++){const day=addD(base,i);
-    if(n.meals.on&&!pause)for(const type of MEALS){const m=ntHm(n.meals.t[type]);if(m==null)continue;const t=ntAtMin(day,m),ld=ldOf(t);
-      if(ld===td&&dayMeals(ld).some(x=>x.type===type))continue;
+    if(n.meals.on)for(const type of MEALS){const m=ntHm((ns?n.meals.ns:n.meals.t)[type]);if(m==null)continue;const t=ntAtMin(day,m),ld=ldOf(t);
+      if(n.meals.miss&&ld===td&&dayMeals(ld).some(x=>x.type===type))continue;
       add(t,type==='Snack'?'Zeit für einen Snack?':'Zeit fürs '+type,'Trag ein, was du '+(type==='Snack'?'zwischendurch':'zum '+type)+' gegessen hast.','m-'+type,'tagebuch')}
-    if(n.drink.on&&!pause){const a=ntHm(n.drink.from),b=ntHm(n.drink.to),st=Math.round((+n.drink.every||2)*60);if(a!=null&&b!=null&&st>=30)for(let m=a;m<=b;m+=st){const t=ntAtMin(day,m),ld=ldOf(t);
-      let body='Zeit für ein Glas Wasser.';
-      if(ld===td){const tot=wTot(ld);if(tot>=W_GOAL)continue;const last=Math.max(0,...S.water.filter(w=>w.date===ld).map(w=>w.c||w.ts||0));if(last&&t-last<st*60e3)continue;body=tot?`Heute bisher ${fL(tot)} von ${fL(W_GOAL)}.`:body}
-      add(t,'Trinken nicht vergessen',body,'drink','tagebuch')}}
-    if(n.weigh.on){const rh=S.profile.wRem||'taeglich',m=ntHm(n.weigh.t);if(rh!=='aus'&&m!=null){const t=ntAtMin(day,m),ld=ldOf(t),last=[...S.weights].sort((x,y)=>x.date<y.date?1:-1)[0];
+    if(n.drink.on){let a=ntHm(ns?n.drink.nsFrom:n.drink.from),b=ntHm(ns?n.drink.nsTo:n.drink.to);const st=Math.round((+n.drink.every||2)*60);
+      if(a!=null&&b!=null&&st>=30){if(b<=a)b+=1440;for(let m=a;m<=b;m+=st){const t=ntAtMin(day,m),ld=ldOf(t);let body='Zeit für ein Glas Wasser.';
+        if(ld===td){const tot=wTot(ld);if(n.drink.goal&&tot>=W_GOAL)continue;const last=Math.max(0,...S.water.filter(w=>w.date===ld).map(w=>w.c||w.ts||0));if(last&&t-last<st*60e3)continue;if(tot)body=`Heute bisher ${fL(tot)} von ${fL(W_GOAL)}.`}
+        add(t,'Trinken nicht vergessen',body,'drink','tagebuch')}}}
+    if(n.weigh.on){const rh=S.profile.wRem||'taeglich',m=ntHm(ns?n.weigh.ns:n.weigh.t);if(rh!=='aus'&&m!=null){const t=ntAtMin(day,m),ld=ldOf(t),last=[...S.weights].sort((x,y)=>x.date<y.date?1:-1)[0];
       const due=rh==='woechentlich'?(!last||(pd(ld)-pd(last.date))/864e5>=7):!(last&&last.date===ld);
-      if(due&&!(rh==='woechentlich'&&out.some(x=>x.tag==='weigh')))add(t,'Zeit zum Wiegen','Trag dein Gewicht ein, am besten morgens vor dem Frühstück.','weigh','gewicht')}}
+      if(due&&!(rh==='woechentlich'&&out.some(x=>x.tag==='weigh')))add(t,'Zeit zum Wiegen','Trag dein Gewicht ein, am besten vor dem ersten Essen.','weigh','gewicht')}}
     if(n.report.on&&day.getDay()===0){const m=ntHm(n.report.t);if(m!=null){const t=ntAtMin(day,m),ws=ymd(addD(day,-7));
-      if(!(S.reports||[]).some(r=>r.id==='r-'+ws))add(t,'Dein Wochenbericht ist da','Öffne die Übersicht, dann wird dein Bericht für letzte Woche erstellt.','report','heute')}}}
-  if(n.backup.on){const c=cfg();if(!(c.gOk&&c.gLast&&now-c.gLast<7*864e5)){const lb=c.lastBackup||0,d=new Date(Math.max(now,lb+7*864e5));d.setHours(19,0,0,0);if(d.getTime()<=now)d.setDate(d.getDate()+1);
-    add(d.getTime(),'Zeit für eine Sicherung',lb?'Deine letzte Sicherung ist über eine Woche her.':'Du hast noch keine Sicherung gespeichert.','backup','tagebuch')}}
+      if(!(S.reports||[]).some(r=>r.id==='r-'+ws))add(t,'Dein Wochenbericht wartet','Öffne die Übersicht, dann wird dein Bericht für letzte Woche erstellt.','report','heute')}}
+}
+  if(n.backup.on){const c=cfg(),days=+n.backup.days||7,m=ntHm(n.backup.t)??1140;if(!(c.gOk&&c.gLast&&now-c.gLast<days*864e5)){const lb=Math.max(c.lastBackup||0,c.gOk&&c.gLast||0),from=Math.max(now,lb+days*864e5);
+    for(let i=0;i<3;i++){const t=ntAtMin(addD(new Date(from),i),m);if(t>now+30e3&&!ntQuiet(n,t,ns)){add(t,'Zeit für eine Sicherung',lb?`Deine letzte Sicherung ist über ${days===1?'einen Tag':days+' Tage'} her.`:'Du hast noch keine Sicherung gespeichert.','backup','tagebuch');break}}}}
   return out.sort((a,b)=>a.t-b.t).slice(0,300)}
+/* Wochenbericht fertig: Meldung, wenn die App beim Fertigwerden im Hintergrund ist */
+async function ntDone(doc){try{const n=ntCfg();if(!n.on||!n.report.done||!document.hidden||!ntCan()||Notification.permission!=='granted')return;const reg=await navigator.serviceWorker.ready;
+  await reg.showNotification('Dein Wochenbericht ist fertig',{body:String(doc&&doc.overview||'Schau ihn dir in der Übersicht an.').slice(0,140),tag:'report-done',icon:'icons/icon-192.png?v=2',badge:'icons/badge-96.png',lang:'de',data:{url:'heute'}})}catch(e){}}
 /* Abgleich mit dem Push-Dienst */
 async function ntApi(path,body){const u=pushUrl();if(!u)throw new Error('Der Push-Dienst ist noch nicht eingerichtet.');
   let r;try{r=await fetch(u+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){throw new Error('Der Push-Dienst ist gerade nicht erreichbar. Bist du online?')}
@@ -2061,46 +2076,51 @@ async function ntSub(ask){if(!ntCan())throw new Error('Dieses Gerät oder dieser
 let ntBusy=false,ntAgain=false;
 async function ntSync(force,ask){if(ntBusy){ntAgain=true;return}ntBusy=true;try{const c=cfg(),n=ntCfg();if(!pushUrl()||!ntCan())return;
     if(!n.on){if(c.ntId){try{await ntApi('/off',{id:c.ntId,tok:c.ntTok})}catch(e){}const x=cfg();delete x.ntId;delete x.ntTok;delete x.ntHash;setCfg(x)}return}
-    const sub=await ntSub(ask);if(!sub)return;const items=ntPlan(),js=sub.toJSON(),h=JSON.stringify([js.endpoint,items]);
+    const sub=await ntSub(ask);if(!sub)return;const ver=await ntVerGet(),items=ntPlan(),js=sub.toJSON(),h=JSON.stringify([js.endpoint,ver,items]);
     if(!force&&c.ntId&&c.ntHash===h&&Date.now()-(c.ntAt||0)<12*3600e3)return;
-    let r;try{r=await ntApi('/sub',{sub:js,id:c.ntId,tok:c.ntTok,items})}catch(e){if(e.status!==403)throw e;r=await ntApi('/sub',{sub:js,items})}
+    let r;try{r=await ntApi('/sub',{sub:js,id:c.ntId,tok:c.ntTok,ver,items})}catch(e){if(e.status!==403)throw e;r=await ntApi('/sub',{sub:js,ver,items})}
     setCfg({...cfg(),ntId:r.id,ntTok:r.tok,ntHash:h,ntAt:Date.now(),ntErr:''})}
   catch(e){if(force||ask)throw e;setCfg({...cfg(),ntErr:e.message||String(e)})}
   finally{ntBusy=false;if(ntAgain){ntAgain=false;setTimeout(()=>ntSync(),500)}}}
 let ntT;function ntSoon(){clearTimeout(ntT);ntT=setTimeout(()=>ntSync().catch(()=>{}),2500)}
 /* Einstellungen */
 const ntDesc=()=>{const n=ntCfg();if(!n.on)return'Aus';const L=[n.drink.on&&'Trinken',n.meals.on&&'Mahlzeiten',n.report.on&&'Wochenbericht',n.weigh.on&&'Wiegen',n.backup.on&&'Sicherung'].filter(Boolean);return L.length?'An · '+L.join(', '):'An, aber alle Arten aus'};
-EXTRA_SETTINGS.unshift({id:'notify',ic:'bell',t:'Benachrichtigungen',d:ntDesc,k:'benachrichtigung erinnerung push trinken wasser mahlzeit eintragen wochenbericht wiegen sicherung ruhezeit uhrzeit',go:()=>openNotify()});
+EXTRA_SETTINGS.unshift({id:'notify',ic:'bell',t:'Benachrichtigungen',d:ntDesc,k:'benachrichtigung erinnerung push trinken wasser mahlzeit eintragen wochenbericht wiegen sicherung ruhezeit uhrzeit nachtschicht update version',go:()=>openNotify()});
 (()=>{const st=document.createElement('style');st.textContent=`.ntw{display:grid;gap:10px}.ntw .mi{border:1.5px solid var(--line)}.ntw .mi.on{border-color:var(--g)}.ntw .ntsub{display:grid;gap:10px;padding:2px 14px 14px;margin-top:-8px;border:1.5px solid var(--g);border-top:0;border-radius:0 0 8px 8px}.ntw .mi.on.open{border-radius:8px 8px 0 0;border-bottom:0}
-.ntw .ntr{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ntw .ntr>span{flex:1;min-width:110px}.ntw input[type=time]{width:auto;min-width:118px}.ntw select{width:auto}.ntw .ntr .sw{cursor:pointer}.ntw h3{margin:8px 0 0;font-size:15px}`;document.head.append(st)})();
-function openNotify(msg){const n=ntCfg(),c=cfg(),perm=ntCan()?Notification.permission:'na',url=pushUrl();
+.ntw .ntr{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ntw .ntr>span{flex:1;min-width:110px}.ntw input[type=time]{width:auto;min-width:118px}.ntw select{width:auto}.ntw .ntr .sw{cursor:pointer}.ntw h3{margin:8px 0 0;font-size:15px}.ntw .stseg{margin-top:0}.ntw .ntmode{border:1.5px solid var(--line);border-radius:8px;padding:12px 14px;display:grid;gap:8px}`;document.head.append(st)})();
+let ntMode=null;
+function openNotify(msg){const n=ntCfg(),c=cfg(),perm=ntCan()?Notification.permission:'na',url=pushUrl();if(ntMode==null)ntMode=nsOn()?'ns':'day';const N=ntMode==='ns';
   const sw=(k,on,title,sub,ico)=>`<button class="mi${on?' on':''}${on&&sub?' open':''}" data-nt="${k}" role="switch" aria-checked="${on}">${ic(ico)}<span><b>${title}</b></span><i class="sw${on?' on':''}"></i></button>${on&&sub?`<div class="ntsub">${sub}</div>`:''}`;
   const tm=(k,v)=>`<input type="time" data-ntv="${k}" value="${esc(v||'')}">`;
-  const rh=S.profile?.wRem||'taeglich';
-  const parts=n.on?[
+  const bx=(k,on,t)=>`<div class="ntr"><span>${t}</span><i class="sw${on?' on':''}" data-ntb="${k}" role="switch" aria-checked="${on}" aria-label="${esc(t)}"></i></div>`;
+  const rh=S.profile?.wRem||'taeglich',mk=N?'ns':'t',df=N?'nsFrom':'from',dt=N?'nsTo':'to';
+  const modeBox=`<div class="ntmode"><b>Zeiten für</b><div class="stseg" role="group" aria-label="Zeiten für">${[['day','Tag'],['ns','Nachtschicht']].map(([v,l])=>`<button data-ntmode="${v}" aria-pressed="${ntMode===v}">${l}</button>`).join('')}</div>
+    <small class="mut">Gerade aktiv: ${nsOn()?'Nachtschicht':'Tag'}. ${N?'Diese Zeiten gelten, solange die Nachtschicht an ist':'Diese Zeiten gelten, solange die Nachtschicht aus ist'} (Mahlzeiten, Trinken, Wiegen, Ruhezeit).</small></div>`;
+  const parts=n.on?[modeBox,
+    sw('meals',n.meals.on,'Mahlzeiten eintragen',MEALS.map(t=>`<div class="ntr"><span>${t}</span>${tm('meals.'+mk+'.'+t,n.meals[mk][t])}<i class="sw${n.meals[mk][t]?' on':''}" data-ntm="${mk}.${t}" role="switch" aria-checked="${!!n.meals[mk][t]}" aria-label="${t}"></i></div>`).join('')+bx('meals.miss',n.meals.miss,'Nur wenn noch nichts eingetragen ist'),'pot'),
     sw('drink',n.drink.on,'Trinken',`<div class="ntr"><span>Alle</span><select data-ntv="drink.every">${[[1,'1 Stunde'],[1.5,'1,5 Stunden'],[2,'2 Stunden'],[3,'3 Stunden'],[4,'4 Stunden']].map(([v,l])=>`<option value="${v}"${+n.drink.every===v?' selected':''}>${l}</option>`).join('')}</select></div>
-      <div class="ntr"><span>Von</span>${tm('drink.from',n.drink.from)}</div><div class="ntr"><span>Bis</span>${tm('drink.to',n.drink.to)}</div>
-      <small class="mut">Kommt nur, wenn du heute noch keine ${fL(W_GOAL)} hast und seit der letzten Erinnerungszeit nichts eingetragen hast.</small>`,'drop'),
-    sw('meals',n.meals.on,'Mahlzeiten eintragen',MEALS.map(t=>`<div class="ntr"><span>${t}</span>${tm('meals.t.'+t,n.meals.t[t])}<i class="sw${n.meals.t[t]?' on':''}" data-ntm="${t}" role="switch" aria-checked="${!!n.meals.t[t]}" aria-label="${t}"></i></div>`).join('')+`<small class="mut">Kommt nur, wenn für die Mahlzeit noch nichts eingetragen ist.</small>`,'pot'),
-    sw('report',n.report.on,'Wochenbericht',`<div class="ntr"><span>Sonntags um</span>${tm('report.t',n.report.t)}</div>`,'doc'),
-    sw('weigh',n.weigh.on,'Wiegen',rh==='aus'?`<small class="mut">Die Wiege-Erinnerung ist unter Profil &amp; Ziele ausgeschaltet. Stell sie dort auf täglich oder wöchentlich.</small>`:`<div class="ntr"><span>Um</span>${tm('weigh.t',n.weigh.t)}</div><small class="mut">${rh==='woechentlich'?'Wöchentlich':'Täglich'}, wie unter Profil &amp; Ziele eingestellt. Kommt nicht, wenn du schon gewogen hast.</small>`,'scale'),
-    sw('backup',n.backup.on,'Sicherung',`<small class="mut">${c.gOk?'Google Drive sichert automatisch. Die Erinnerung kommt nur, wenn das über eine Woche nicht geklappt hat.':'Abends um 19 Uhr, wenn deine letzte Sicherung über eine Woche her ist.'}</small>`,'save'),
-    `<h3>Ruhe</h3>`,
-    sw('quiet',n.quiet.on,'Ruhezeit',`<div class="ntr"><span>Von</span>${tm('quiet.from',n.quiet.from)}</div><div class="ntr"><span>Bis</span>${tm('quiet.to',n.quiet.to)}</div><small class="mut">In dieser Zeit kommen keine Erinnerungen.</small>`,'moon'),
-    sw('nsPause',n.nsPause,'Bei Nachtschicht pausieren',`<small class="mut">Solange die Nachtschicht an ist, kommen keine Trink- und Mahlzeit-Erinnerungen.</small>`,'moon')].join(''):'';
+      <div class="ntr"><span>Von</span>${tm('drink.'+df,n.drink[df])}</div><div class="ntr"><span>Bis</span>${tm('drink.'+dt,n.drink[dt])}</div>
+      ${bx('drink.goal',n.drink.goal,'Aufhören, wenn '+fL(W_GOAL)+' erreicht sind')}<small class="mut">Kommt nicht, wenn du seit der letzten Erinnerungszeit schon etwas getrunken und eingetragen hast.</small>`,'drop'),
+    sw('weigh',n.weigh.on,'Wiegen',rh==='aus'?`<small class="mut">Die Wiege-Erinnerung ist unter Profil &amp; Ziele ausgeschaltet. Stell sie dort auf täglich oder wöchentlich.</small>`:`<div class="ntr"><span>Um</span>${tm('weigh.'+(N?'ns':'t'),N?n.weigh.ns:n.weigh.t)}</div><small class="mut">${rh==='woechentlich'?'Wöchentlich':'Täglich'}, wie unter Profil &amp; Ziele eingestellt. Kommt nicht, wenn du schon gewogen hast.</small>`,'scale'),
+    sw('quiet',n.quiet.on,'Ruhezeit',`<div class="ntr"><span>Von</span>${tm('quiet.'+df,n.quiet[df])}</div><div class="ntr"><span>Bis</span>${tm('quiet.'+dt,n.quiet[dt])}</div><small class="mut">In dieser Zeit kommt gar nichts${N?', zum Beispiel während du nach der Nachtschicht schläfst':''}.</small>`,'moon'),
+    `<h3>Immer gleich</h3>`,
+    sw('report',n.report.on,'Wochenbericht',`<div class="ntr"><span>Sonntags um</span>${tm('report.t',n.report.t)}</div><small class="mut">Erinnert dich, falls der Bericht für letzte Woche noch nicht erstellt ist.</small>${bx('report.done',n.report.done,'Melden, wenn er fertig ist')}<small class="mut">Falls du die App verlässt, während Claude den Bericht schreibt.</small>`,'doc'),
+    sw('backup',n.backup.on,'Sicherung',`<div class="ntr"><span>Wenn die letzte älter ist als</span><select data-ntv="backup.days">${[[1,'1 Tag'],[3,'3 Tage'],[7,'7 Tage'],[14,'14 Tage'],[30,'30 Tage']].map(([v,l])=>`<option value="${v}"${+n.backup.days===v?' selected':''}>${l}</option>`).join('')}</select></div><div class="ntr"><span>Um</span>${tm('backup.t',n.backup.t)}</div>${c.gOk?'<small class="mut">Google Drive sichert automatisch. Die Erinnerung kommt nur, wenn das länger nicht geklappt hat.</small>':''}`,'save')].join(''):'';
   const warn=!ntCan()?`<p class="warnbox">Dieser Browser kann keine Benachrichtigungen empfangen. Öffne die installierte App in Chrome.</p>`
     :perm==='denied'?`<p class="warnbox">Benachrichtigungen sind für diese App blockiert. Erlaube sie in den Android-Einstellungen: Apps › Ernährungstagebuch (bzw. Chrome) › Benachrichtigungen. Danach hier wieder einschalten.</p>`
     :!url?`<div class="note"><b>Push-Dienst noch nicht eingerichtet.</b><br><span class="small">Füge die Adresse deines Push-Dienstes ein (endet auf workers.dev).</span><label style="margin-top:8px">Adresse<input id="ntUrl" type="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://….workers.dev"></label><div class="row" style="justify-content:flex-end;margin-top:8px"><button data-nt="url">Speichern</button></div></div>`:'';
   const err=n.on&&c.ntErr?`<p class="warnbox small">Letzter Abgleich mit dem Push-Dienst ging schief: ${esc(c.ntErr)}</p>`:'';
   const open=!$('#ovl').hidden&&$('#ntWrap');
   const h=`<div class="sin"><div class="shd"><button class="ghost ic" data-nt="back" aria-label="Zurück">‹</button><h2 id="dlgT">Benachrichtigungen</h2></div><div class="ntw" id="ntWrap">
-    ${warn}${sw('on',n.on&&perm!=='denied','Alle Benachrichtigungen','', 'bell')}
+    ${warn}${sw('on',n.on&&perm!=='denied','Alle Benachrichtigungen','','bell')}
     ${n.on?'':'<p class="small mut" style="margin:0">Schalte sie ein, dann kannst du jede Art einzeln an- und ausschalten.</p>'}
-    ${parts}${err}<p id="ntMsg" class="small" style="min-height:1.5em;margin:0">${msg||''}</p>
+    ${parts}<h3>In der App</h3>${sw('upd',n.upd.on,'Hinweis nach einem Update','<small class="mut">Updates installieren sich automatisch, wenn du die App öffnest. Danach erscheint kurz „App wurde aktualisiert“.</small>','upd')}${err}<p id="ntMsg" class="small" style="min-height:1.5em;margin:0">${msg||''}</p>
     ${n.on&&url&&perm==='granted'?'<div class="row" style="justify-content:flex-end"><button class="ghost" data-nt="test">Testbenachrichtigung senden</button></div>':''}</div></div>`;
   if(open){const y=$('#dlg').scrollTop;$('#dlg .sin').outerHTML=h;$('#dlg').scrollTop=y}else openDlg(h,'screen');
   const say=t=>{const m=$('#ntMsg');if(m)m.innerHTML=t};
-  $('#dlg').onclick=async e=>{const m=e.target.closest('[data-ntm]');if(m){const x=ntCfg();x.meals.t[m.dataset.ntm]=x.meals.t[m.dataset.ntm]?'':(NT_DEF.meals.t[m.dataset.ntm]||'15:30');ntSet(x);ntSoon();return openNotify()}
+  $('#dlg').onclick=async e=>{const md=e.target.closest('[data-ntmode]');if(md){ntMode=md.dataset.ntmode;return openNotify()}
+    const m=e.target.closest('[data-ntm]');if(m){const x=ntCfg(),[set,t]=m.dataset.ntm.split('.');x.meals[set][t]=x.meals[set][t]?'':(NT_DEF.meals[set][t]||(set==='ns'?'00:30':'15:30'));ntSet(x);ntSoon();return openNotify()}
+    const bb=e.target.closest('[data-ntb]');if(bb){const x=ntCfg(),[a,k]=bb.dataset.ntb.split('.');x[a][k]=!x[a][k];ntSet(x);ntSoon();return openNotify()}
     const b=e.target.closest('[data-nt]');if(!b)return;const k=b.dataset.nt,x=ntCfg();
     if(k==='back')return closeDlg();
     if(k==='url'){const v=$('#ntUrl').value.trim().replace(/\/+$/,'');if(!/^https:\/\/[^/]+/.test(v)){say('Die Adresse beginnt mit https://');return}
@@ -2111,12 +2131,13 @@ function openNotify(msg){const n=ntCfg(),c=cfg(),perm=ntCan()?Notification.permi
         b.disabled=true;say('<span class="spin"></span>Wird eingeschaltet …');x.on=true;ntSet(x);
         try{await ntSync(true,true);return openNotify('Benachrichtigungen sind an.')}catch(err){x.on=false;ntSet(x);return openNotify(err.denied?'Ohne deine Erlaubnis kann die App keine Benachrichtigungen schicken.':esc(err.message||String(err)))}}
       x.on=false;ntSet(x);ntSync().catch(()=>{});return openNotify()}
-    if(k in x&&typeof x[k]==='object'){x[k].on=!x[k].on;ntSet(x);ntSoon();return openNotify()}
-    if(k==='nsPause'){x.nsPause=!x.nsPause;ntSet(x);ntSoon();return openNotify()}};
+    if(k in x&&typeof x[k]==='object'){x[k].on=!x[k].on;ntSet(x);ntSoon();return openNotify()}};
   $('#dlg').onchange=e=>{const el=e.target.closest('[data-ntv]');if(!el)return;const x=ntCfg(),p=el.dataset.ntv.split('.');let o=x;for(let i=0;i<p.length-1;i++)o=o[p[i]];
-    o[p[p.length-1]]=p[0]==='drink'&&p[1]==='every'?+el.value:el.value;ntSet(x);ntSoon();if(p[0]==='meals')openNotify()}}
+    const num1=(p[0]==='drink'&&p[1]==='every')||(p[0]==='backup'&&p[1]==='days');o[p[p.length-1]]=num1?+el.value:el.value;ntSet(x);ntSoon();if(p[0]==='meals')openNotify()}}
 if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',e=>{const u=e.data&&e.data.etNav;if(typeof u==='string'&&/^[a-z]+$/.test(u)){closeAll();nav(u)}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)ntSoon()});
+/* Hinweis in der App nach einem Update */
+setTimeout(async()=>{ntSoon();const v=await ntVerGet();if(!v)return;const c=cfg();if(c.lastVer&&c.lastVer!==v&&ntCfg().upd.on)toast('App wurde aktualisiert');if(c.lastVer!==v)setCfg({...cfg(),lastVer:v})},1500);
 resetForm();
 (async()=>{
   await connect();
