@@ -518,32 +518,68 @@ const CLS={A:[1,'Sehr gut'],B:[.8,'Gut'],C:[.55,'Mittel'],D:[.3,'Ungünstig'],E:
 function itemMeta(it){const p=it.parts||[];if(it.fvl!=null||!p.length)return{fvl:+it.fvl||0,nova:+it.nova||0};
   const g=p.reduce((s,c)=>s+c.amount,0)||1,k=p.reduce((s,c)=>s+c.per100.kcal*c.amount,0)||1;
   return{fvl:p.reduce((s,c)=>s+(+c.fvl||0)*c.amount,0)/g,nova:Math.round(p.reduce((s,c)=>s+(+c.nova||0)*c.per100.kcal*c.amount,0)/k)}}
-function nutri(it){const p=it.per100||{},{fvl,nova}=itemMeta(it),drink=it.unit==='ml',kj=(+p.kcal||0)*4.184,why=[];
-  const sf=pts(p.satfat,NS.SF),sa=pts(p.salt,NS.SA),fi=pts(p.fiber,NS.FI);let N,P,c;
-  if(drink){if(kj<4&&(+p.sugar||0)<.5)return{cls:'A',why:[]};
+/* Nutri-Score-Kategorien (2023): fat = Nüsse, Samen, Öle, Butter; cheese = Käse; redmeat = rotes Fleisch und Wurst; gen = alles andere */
+const CATS=['fat','cheese','redmeat','gen'],CATMAP={nuss_fett:'fat',kaese:'cheese',rotfleisch:'redmeat',allgemein:'gen',fat:'fat',cheese:'cheese',redmeat:'redmeat',gen:'gen'};
+const RX_FAT=/nuss|nüss|cashew|mandel|pistazie|macadamia|pekan|kerne\b|kerne |samen|sesam|tahin|chia|leinsamen|\böl\b|öl$|olivenöl|rapsöl|butter|margarine|ghee|schmalz|nussmus|erdnussmus|mandelmus/i,
+  RX_CHEESE=/käse|parmesan|gouda|emmentaler|mozzarella|feta|camembert|brie|cheddar|halloumi|bergkäse|grana|pecorino|edamer|tilsiter/i,
+  RX_RED=/rind|schwein|lamm|hack|wurst|salami|schinken|speck|steak|leberkäse|kassler|mett|chorizo|bacon|kalb|wild|ziege/i;
+function catOf(u){const c=CATMAP[u.cat];if(c)return c;const n=String(u.name||''),p=u.per100||{};
+  if(u.unit==='ml')return'gen';
+  if(RX_FAT.test(n)&&(+p.fat||0)>=30&&(+p.carbs||0)<35)return'fat';
+  if(RX_CHEESE.test(n)&&!/kuchen|spätzle|soße|sauce|torte|brot|brötchen|pizza|nudel/i.test(n)&&(+p.protein||0)>=10&&(+p.carbs||0)<10)return'cheese';
+  if(RX_RED.test(n)&&!/geflügel|hähnchen|pute|huhn|fisch|veg/i.test(n)&&(+p.protein||0)>=12&&(+p.carbs||0)<10)return'redmeat';
+  return'gen'}
+const NS_SFR=[10,16,22,28,34,40,46,52,58,64];
+function nutri(it,cat){const p=it.per100||{},{fvl,nova}=itemMeta(it),drink=it.unit==='ml',kj=(+p.kcal||0)*4.184,why=[];cat=cat||catOf(it);
+  const sa=pts(p.salt,NS.SA),fi=pts(p.fiber,NS.FI);let N,P,c;
+  if(drink){const sf=pts(p.satfat,NS.SF);if(kj<4&&(+p.sugar||0)<.5)return{cls:'A',why:[]};
     const e=pts(kj,NS.BE),su=pts(p.sugar,NS.BSU);N=e+su+sf+sa;P=(fvl>80?6:fvl>60?4:fvl>40?2:0)+fi;
     if(su>=4)why.push('viel Zucker');if(e>=6)why.push('kalorienreich');
     const s=N-P;c=s<=2?'B':s<=6?'C':s<=9?'D':'E';}
-  else{const e=pts(kj,NS.E),su=pts(p.sugar,NS.SU);N=e+su+sf+sa;P=fi+(fvl>80?5:fvl>60?2:fvl>40?1:0)+(N>=11?0:pts(p.protein,NS.PR));
+  else if(cat==='fat'){/* Nüsse, Samen, Öle: Energie aus gesättigten Fetten und Anteil gesättigter Fette am Fett */
+    const sfe=pts((+p.satfat||0)*37,[120,240,360,480,600,720,840,960,1080,1200]),fat=+p.fat||0,sfr=pts(fat>0?(+p.satfat||0)/fat*100:0,NS_SFR),su=pts(p.sugar,NS.SU);
+    N=sfe+sfr+su+sa;P=fi+(N>=7?0:pts(p.protein,NS.PR));
+    if(sfr>=5)why.push('viele gesättigte Fette');if(sa>=6)why.push('viel Salz');if(su>=6)why.push('viel Zucker');
+    const s=N-P;c=s<=-6?'A':s<=2?'B':s<=10?'C':s<=18?'D':'E';}
+  else{const sf=pts(p.satfat,NS.SF),e=pts(kj,NS.E),su=pts(p.sugar,NS.SU);N=e+su+sf+sa;
+    const pr=pts(p.protein,NS.PR),prc=cat==='redmeat'?Math.min(2,pr):pr;
+    P=fi+(fvl>80?5:fvl>60?2:fvl>40?1:0)+(cat==='cheese'||N<11?prc:0);
     if(e>=6)why.push('sehr energiedicht');if(su>=6)why.push('viel Zucker');if(sf>=5)why.push('viele gesättigte Fette');if(sa>=6)why.push('viel Salz');
     const s=N-P;c=s<=0?'A':s<=2?'B':s<=10?'C':s<=18?'D':'E';}
   if(nova===4){why.push('stark verarbeitet');c=c==='A'?'B':c==='B'?'C':c==='C'?'D':'E'}
-  if((c==='D'||c==='E')&&fi===0&&!drink)why.push('kaum Ballaststoffe');
+  if((c==='D'||c==='E')&&fi===0&&!drink&&cat==='gen')why.push('kaum Ballaststoffe');
   return{cls:c,why}}
-/* Mahlzeit: kalorien-gewichteter Mittelwert der Gerichte, große Portionen werden abgewertet */
+/* Bausteine einer Mahlzeit: Gerichte mit Zutaten werden in ihre Zutaten zerlegt (wie beim Aufteilen), damit Aufteilen/Zusammenfassen nichts ändert */
+function units(it){if(!(it.parts&&it.parts.length))return[it];const out=splitDish(it);return out}
+/* Übliche, sinnvolle Portion: von Claude (ref), sonst Ersatzwerte */
+function refOf(u){const r=+u.ref||0;if(r>0)return r;const n=String(u.name||''),p=u.per100||{},cat=catOf(u);
+  if(u.unit==='ml')return(+p.kcal||0)>20?250:0;
+  if(cat==='fat')return(+p.fat||0)>=90?15:/butter|margarine/i.test(n)?15:30;
+  if(cat==='cheese')return 40;
+  if(cat==='redmeat')return 150;
+  if(/chips|flips|cracker|salzstange/i.test(n))return 30;
+  if(/schokolade|praline|gummi|bonbon|keks|riegel/i.test(n))return 25;
+  const kc=+p.kcal||0;return kc>0?Math.max(150,(targets().T.kcal||2000)*.3/kc*100):0}
 function rateItems(items,meal){items=(items||[]).filter(it=>it&&it.per100);if(!items.length)return null;
   let w=0,q=0;const why=new Map();
-  /* Alles Essen zusammen wie ein Rezept bewerten (Nährwerte summiert), damit Aufteilen oder Zusammenfassen die Bewertung nicht ändert; Getränke einzeln */
-  const food=items.filter(it=>it.unit!=='ml'),groups=items.filter(it=>it.unit==='ml');
-  if(food.length){const g=food.reduce((s,it)=>s+(+it.amount||0),0)||1,mt=food.map(itemMeta),kc=food.reduce((s,it)=>s+iv(it,'kcal'),0)||1,per100={};
-    NUT.forEach(n=>per100[n.k]=food.reduce((s,it)=>s+iv(it,n.k),0)/g*100);
-    groups.unshift({name:'',per100,amount:g,unit:'g',fvl:food.reduce((s,it,i)=>s+mt[i].fvl*(+it.amount||0),0)/g,nova:Math.round(food.reduce((s,it,i)=>s+mt[i].nova*iv(it,'kcal'),0)/kc)})}
-  groups.forEach(it=>{const k=Math.max(iv(it,'kcal'),3),r=nutri(it),v=CLS[r.cls][0];w+=k;q+=k*v;if(v<.6)r.why.forEach(x=>why.set(x,(why.get(x)||0)+k))});
+  const food=items.filter(it=>it.unit!=='ml'),drinks=items.filter(it=>it.unit==='ml');
+  /* Essen: nach Kategorie bündeln (Nährwerte summiert), jede Gruppe mit ihrer Formel; Getränke einzeln */
+  const fu=food.flatMap(units).filter(u=>u.per100&&(+u.amount||0)>0),groups=[];
+  CATS.forEach(cat=>{const l=fu.filter(u=>catOf(u)===cat);if(!l.length)return;const g=l.reduce((s,u)=>s+(+u.amount||0),0)||1,kc=l.reduce((s,u)=>s+iv(u,'kcal'),0)||1,per100={};
+    NUT.forEach(n=>per100[n.k]=l.reduce((s,u)=>s+iv(u,n.k),0)/g*100);
+    groups.push({it:{name:'',per100,amount:g,unit:'g',fvl:l.reduce((s,u)=>s+(+u.fvl||0)*(+u.amount||0),0)/g,nova:Math.round(l.reduce((s,u)=>s+(+u.nova||0)*iv(u,'kcal'),0)/kc)},cat})});
+  drinks.forEach(it=>groups.push({it,cat:'gen'}));
+  groups.forEach(({it,cat})=>{const k=Math.max(iv(it,'kcal'),3),r=nutri(it,cat),v=CLS[r.cls][0];w+=k;q+=k*v;if(v<.6)r.why.forEach(x=>why.set(x,(why.get(x)||0)+k))});
   q/=w;const kc=items.reduce((s,it)=>s+iv(it,'kcal'),0),{T}=targets();
   if(kc<15&&items.every(it=>it.unit==='ml'))return null;
-  const share=kc/T.kcal;if(meal&&share>.6){q-=Math.min(.25,(share-.6)*.6);why.set('sehr große Portion',1e9)}
+  /* Menge: mehr als das Doppelte der üblichen Portion kostet eine Stufe, mehr als das Dreifache zwei. Kleine Mengen werten nie auf. */
+  let pen=0,big=null,bigK=0;const allU=fu.concat(drinks);
+  allU.forEach(u=>{const k=iv(u,'kcal');if(k<150)return;const ref=refOf(u);if(!ref)return;const ratio=(+u.amount||0)/ref,d=ratio>3?2:ratio>2?1:0;if(!d)return;pen+=k/w*d*.25;if(k*d>bigK){bigK=k*d;big={n:u.name,d}}});
+  if(pen>0){q-=Math.min(.5,pen);why.set(big&&big.n?(big.d>1?'viel zu viel ':'große Menge ')+shortLabel(big.n):'große Menge',1e9)}
+  const share=kc/T.kcal;if(meal&&share>.6&&!pen){q-=Math.min(.25,(share-.6)*.6);why.set('sehr große Portion',1e9)}
   const cls=q>=.9?'A':q>=.7?'B':q>=.45?'C':q>=.22?'D':'E';
   return{q:cl(q),cls,l:CLS[cls][1],why:[...why].sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]).join(', ')}}
+const shortLabel=n=>{n=String(n||'').replace(/\s*\(.*?\)\s*/g,' ').trim();return n.length>24?n.slice(0,22).trim()+'…':n};
 const rateBadge=items=>{const r=rateItems(items,true);return r?`<span class="rate ${r.cls}">${r.l}${r.why?' · '+esc(r.why):''}</span>`:''};
 function dayScore(t,T,quality=.55){
   const e=t.kcal/T.kcal,sE=cl(1-Math.max(0,Math.abs(e-1)-.1)/.4);
@@ -967,10 +1003,10 @@ function guessType(){const now=Date.now(),rec=[...S.meals].filter(m=>m.type!=='G
 /* Gerichte derselben Kategorie am selben Tag mit höchstens 3 Stunden Abstand bilden eine Mahlzeit */
 const MERGE_MS=3*3600e3;
 function mergeTarget(m){return S.meals.filter(x=>x!==m&&x.date===m.date&&x.type===m.type&&Math.abs(x.ts-m.ts)<=MERGE_MS).sort((a,b)=>Math.abs(a.ts-m.ts)-Math.abs(b.ts-m.ts))[0]}
-function makeDish(name,sel){const parts=sel.flatMap(it=>it.parts&&it.parts.length?it.parts.map(c=>({...c,amount:c.amount*it.amount/(it.pw||partsTot(it)||1)})):[{name:it.name+(it.brand?' ('+it.brand+')':''),amount:it.amount,unit:it.unit||'g',per100:it.per100,...itemMeta(it)}]);
+function makeDish(name,sel){const parts=sel.flatMap(it=>it.parts&&it.parts.length?it.parts.map(c=>({...c,amount:c.amount*it.amount/(it.pw||partsTot(it)||1),...(it.pw?{ref:c.amount}:{})})):[{name:it.name+(it.brand?' ('+it.brand+')':''),amount:it.amount,unit:it.unit||'g',per100:it.per100,...itemMeta(it),...(it.cat?{cat:it.cat}:{}),...(it.ref?{ref:it.ref}:it.pw?{ref:it.pw}:{})}]);
   const tot=sel.reduce((s,it)=>s+it.amount,0)||1,per100=aggPer(sel);
   return{name,brand:'',source:sel.every(s=>s.source===sel[0].source)?sel[0].source:'Zusammengefasst',amount:tot,unit:'g',hint:'',per100,parts,...(sel.some(x=>x.pw)?{pw:tot}:{}),confidence:Math.min(...sel.map(s=>s.confidence??1)),alts:[],q:sel.map(s=>s.q).filter(Boolean).join(' '),seen:sel.map(s=>s.seen).filter(Boolean).join(' ')}}
-function splitDish(it){const fac=it.amount/(it.pw||partsTot(it)||1),out=it.parts.map(c=>({name:c.name,brand:'',source:it.source,amount:Math.round(c.amount*fac),unit:c.unit||'g',hint:'',per100:{...c.per100},fvl:+c.fvl||0,nova:+c.nova||0,parts:[]}));
+function splitDish(it){const fac=it.amount/(it.pw||partsTot(it)||1),out=it.parts.map(c=>({name:c.name,brand:'',source:it.source,amount:Math.round(c.amount*fac*10)/10,unit:c.unit||'g',hint:'',per100:{...c.per100},fvl:+c.fvl||0,nova:+c.nova||0,...(c.cat?{cat:c.cat}:{}),...(it.pw?{ref:c.amount}:c.ref?{ref:c.ref}:{}),parts:[]}));
   /* Rezept (gekocht) → rohe Zutaten: Summen an das fertige Gericht angleichen, damit Aufteilen keine Nährwerte ändert */
   if(it.pw)NUT.forEach(n=>{const want=(+it.per100[n.k]||0)*it.amount,cur=out.reduce((s,c)=>s+(+c.per100[n.k]||0)*c.amount,0),tot=out.reduce((s,c)=>s+c.amount,0)||1;if(cur>0)out.forEach(c=>c.per100[n.k]=(+c.per100[n.k]||0)*want/cur);else if(want>0)out.forEach(c=>c.per100[n.k]=want/tot)});
   return out}
@@ -1040,8 +1076,8 @@ Werte ohne Foto: Markenprodukte, Supermarkt-Eigenmarken (Rewe, Edeka, Aldi, Lidl
 "amount": laut Eingabe gegessene Menge in g (Getränke in ml); ohne Angabe eine übliche Portion. "portion_hint" nennt eine Umrechnung, z. B. "1 Teller ≈ 350 g". "alternatives": bis zu 3 andere plausible Treffer als kurze Namen. "question": kurze Rückfrage nur wenn Wichtiges unklar ist, sonst "".
 Nahrungsergänzungsmittel (z. B. Vitamin-D-Kapseln, Magnesium-Brausetabletten, Omega-3, Multivitamin, Eisen, Zink) und Medikamente sind KEINE items, sondern gehören in "intake": je Eintrag "kind" ("supplement" oder "medication"), "name" (kurz, höchstens 30 Zeichen: bei einem Wirkstoff mit Menge, z. B. "Vitamin D3 1000 IE", "Ibuprofen 400 mg"; bei Kombipräparaten der Produktname oder die Wirkstoffe ohne Mengen, z. B. "Immun Vitamin C + Zink"; die Mengen stehen in per_unit), "brand", "dose" (Anzahl der eingenommenen Einheiten, ohne Angabe 1), "unit" (z. B. "Kapsel", "Tablette", "Brausetablette", "Tropfen", "Messlöffel", "Beutel"), "per_unit" (bei Ergänzungen die enthaltenen Nährstoffe pro Einheit in denselben Einheiten und Schlüsseln wie per100, nur enthaltene Nährstoffe; bei Medikamenten {}), "note" (bei Medikamenten ein kurzer allgemeiner Einnahmehinweis aus der Packungsbeilage, z. B. "Nicht auf nüchternen Magen einnehmen", ohne Dosierungsempfehlung; sonst ""). Proteinpulver, Shakes, Riegel und Fruchtgummis mit Kalorien sind normales Essen (items). Enthält die Eingabe nur Ergänzungen oder Medikamente, bleibt "items" leer.
 Antworte NUR mit JSON in dieser Form:
-{"dish_name":"","intake":[],"items":[{"dish":"","name":"","brand":"","source":"","confidence":0.0,"amount":0,"unit":"g","portion_hint":"","per100":${PER},"fvl":0,"nova":1,"components":[{"name":"","amount":0,"unit":"g","per100":${PER},"fvl":0,"nova":1}],"alternatives":[],"question":"","read_from_image":""}]}
-Einheiten in per100: kcal; Gramm für protein, fat, satfat, carbs, sugar, fiber, salt, water, alcohol; Milligramm für vitc, calcium, iron, magnesium, potassium, zinc, chol, b1, b2, b6, vite, chloride, fluoride, copper, manganese, phosphorus, sulfur; Mikrogramm für vitd, b12, folate, vita (Retinol-Äquivalente), iodine, selenium. Ist ein Wert völlig unbekannt, lass das Feld weg statt 0 zu schreiben. Fülle Vitamine und Mineralstoffe immer mit realistischen Schätzwerten. "fvl" ist der Anteil an Obst, Gemüse, Hülsenfrüchten und Nüssen in Prozent (0–100), "nova" der Verarbeitungsgrad nach NOVA (1 unverarbeitet, 2 Küchenzutat, 3 verarbeitet, 4 stark verarbeitet, z. B. Chips, Softdrinks, Fertiggerichte, Süßwaren, Wurst).`;
+{"dish_name":"","intake":[],"items":[{"dish":"","name":"","brand":"","source":"","confidence":0.0,"amount":0,"unit":"g","portion_hint":"","per100":${PER},"fvl":0,"nova":1,"cat":"allgemein","ref":0,"components":[{"name":"","amount":0,"unit":"g","per100":${PER},"fvl":0,"nova":1,"cat":"allgemein","ref":0}],"alternatives":[],"question":"","read_from_image":""}]}
+Einheiten in per100: kcal; Gramm für protein, fat, satfat, carbs, sugar, fiber, salt, water, alcohol; Milligramm für vitc, calcium, iron, magnesium, potassium, zinc, chol, b1, b2, b6, vite, chloride, fluoride, copper, manganese, phosphorus, sulfur; Mikrogramm für vitd, b12, folate, vita (Retinol-Äquivalente), iodine, selenium. Ist ein Wert völlig unbekannt, lass das Feld weg statt 0 zu schreiben. Fülle Vitamine und Mineralstoffe immer mit realistischen Schätzwerten. "fvl" ist der Anteil an Obst, Gemüse und Hülsenfrüchten in Prozent (0–100, Nüsse zählen NICHT dazu), "cat" die Nutri-Score-Kategorie: "nuss_fett" (Nüsse, Samen, Kerne, Nussmus, Öle, Butter, Margarine), "kaese" (Käse), "rotfleisch" (Rind, Schwein, Lamm, Wurst, Schinken), "getraenk" oder "allgemein"; "ref" die übliche, gesundheitlich sinnvolle Portion dieses Lebensmittels in g bzw. ml (z. B. Nüsse 30, Käse 30–40, Öl 10–15, Butter 10, Chips 30, Schokolade 20–25, Obst 150, Saft 200, Joghurt 150, Brot 50–100, Hauptgericht 350–500), "nova" der Verarbeitungsgrad nach NOVA (1 unverarbeitet, 2 Küchenzutat, 3 verarbeitet, 4 stark verarbeitet, z. B. Chips, Softdrinks, Fertiggerichte, Süßwaren, Wurst).`;
 /* Höchstwerte pro 100 g (physikalisch bzw. bei echten Lebensmitteln kaum überschreitbar) */
 const PMAX={kcal:900,protein:100,fat:100,satfat:100,carbs:100,sugar:100,fiber:100,salt:100,water:100,alcohol:100,vitc:2000,calcium:2000,iron:100,magnesium:1000,potassium:5000,zinc:100,vitd:100,b12:100,folate:3000,chol:3000,vita:30000,b1:20,b2:20,b6:20,vite:200,chloride:61000,fluoride:10,iodine:5000,copper:15,manganese:70,phosphorus:2000,selenium:2000,sulfur:2000};
 /* früherer Lesefehler: 0,107 wurde als 107 gelesen (Tausenderpunkt). Solche Werte zurückrechnen, sonst auf den Höchstwert begrenzen */
@@ -1068,21 +1104,22 @@ async function repairData(){if(!S.profile||S.profile.fix3>=2)return;let n=0;
 /* gewichteter Mittelwert pro 100 g; Zusatzwerte nur, wenn alle Bestandteile sie haben */
 function aggPer(list){const tot=list.reduce((s,x)=>s+x.amount,0)||1,o={};NUT.forEach(n=>o[n.k]=list.reduce((s,x)=>s+(+x.per100[n.k]||0)*x.amount,0)/tot);EXTK.forEach(k=>{if(list.every(x=>x.per100[k]!=null))o[k]=list.reduce((s,x)=>s+x.per100[k]*x.amount,0)/tot});return o}
 function normItem(x){
-  const parts=(Array.isArray(x?.components)?x.components:[]).slice(0,25).map(c=>({name:String(c?.name||'').slice(0,80),amount:num(c?.amount),unit:c?.unit==='ml'?'ml':'g',per100:normPer(c?.per100),fvl:Math.min(100,num(c?.fvl)),nova:Math.min(4,Math.round(num(c?.nova)))})).filter(c=>c.name&&c.amount);
+  const parts=(Array.isArray(x?.components)?x.components:[]).slice(0,25).map(c=>({name:String(c?.name||'').slice(0,80),amount:num(c?.amount),unit:c?.unit==='ml'?'ml':'g',per100:normPer(c?.per100),fvl:Math.min(100,num(c?.fvl)),nova:Math.min(4,Math.round(num(c?.nova))),...catRef(c)})).filter(c=>c.name&&c.amount);
   let per100=normPer(x?.per100),amount=num(x?.amount),uq='';
   const ux=String(x?.unit||'g').trim().toLowerCase();if(ux&&ux!=='g'&&ux!=='ml'&&ux!=='gramm'){uq=`Claude nannte „${f(amount,1)} ${String(x.unit).slice(0,20)}“. Bitte die Menge in ${/l$/.test(ux)?'ml':'g'} prüfen.`;amount=0}
   if(parts.length>1){const tot=parts.reduce((s,c)=>s+c.amount,0);per100=aggPer(parts);if(!amount)amount=tot}
   const iss=parts.map(c=>realIssue(c.per100,c.name)).find(Boolean)||perIssue(per100,String(x?.name||''));if(iss)uq=(uq?uq+' ':'')+iss+' Bitte Werte prüfen.';
-  return{dish:String(x?.dish||'').slice(0,120),name:String(x?.name||'Unbekanntes Lebensmittel').slice(0,120),brand:String(x?.brand||'').slice(0,80),source:String(x?.source||'Schätzung').slice(0,60),confidence:uq?Math.min(.3,cl(+x?.confidence||0)):cl(+x?.confidence||0),amount:amount||100,unit:x?.unit==='ml'||/^(l|liter|cl|dl)$/.test(ux)?'ml':'g',hint:(uq||String(x?.portion_hint||'')).slice(0,140),alts:Array.isArray(x?.alternatives)?x.alternatives.slice(0,3).map(a=>String(a).slice(0,80)):[],q:String(x?.question||'').slice(0,300),seen:String(x?.read_from_image||'').slice(0,500),per100,parts:parts.length>1?parts:[],...(parts.length>1?{}:{fvl:Math.min(100,num(x?.fvl)),nova:Math.min(4,Math.round(num(x?.nova)))})}}
+  return{dish:String(x?.dish||'').slice(0,120),name:String(x?.name||'Unbekanntes Lebensmittel').slice(0,120),brand:String(x?.brand||'').slice(0,80),source:String(x?.source||'Schätzung').slice(0,60),confidence:uq?Math.min(.3,cl(+x?.confidence||0)):cl(+x?.confidence||0),amount:amount||100,unit:x?.unit==='ml'||/^(l|liter|cl|dl)$/.test(ux)?'ml':'g',hint:(uq||String(x?.portion_hint||'')).slice(0,140),alts:Array.isArray(x?.alternatives)?x.alternatives.slice(0,3).map(a=>String(a).slice(0,80)):[],q:String(x?.question||'').slice(0,300),seen:String(x?.read_from_image||'').slice(0,500),per100,parts:parts.length>1?parts:[],...(parts.length>1?{}:{fvl:Math.min(100,num(x?.fvl)),nova:Math.min(4,Math.round(num(x?.nova))),...catRef(parts.length===1?{...x,...parts[0]}:x)})}}
+function catRef(x){const o={},c=CATMAP[String(x?.cat||x?.category||'').toLowerCase()];if(c)o.cat=c;const r=numS(x?.ref);if(r>0&&r<=5000)o.ref=r;return o}
 function normIntake(x){const nut={};const p=x?.per_unit||{};ALLK().forEach(k=>{const v=parseFloat(String(p[k]??'').replace(',','.'));if(isFinite(v)&&v>0)nut[k]=v});
   return{kind:x?.kind==='medication'?'med':'supp',name:String(x?.name||'').slice(0,120),brand:String(x?.brand||'').slice(0,80),dose:num(x?.dose)||1,unit:String(x?.unit||'Stück').slice(0,30),nut:x?.kind==='medication'?{}:nut,note:String(x?.note||'').slice(0,240)}}
 /* Daten prüfen und bereinigen (Import, Laden): falsche Typen reparieren, Ungültiges überspringen */
 function sanitizeData(o){const sk={},skip=c=>sk[c]=(sk[c]||0)+1,str=(v,n)=>typeof v==='string'||typeof v==='number'?String(v).slice(0,n):'',D=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)?v:'',ID=v=>(typeof v==='string'||typeof v==='number')&&/^[\w.:-]{1,80}$/.test(String(v))?String(v):'',
     i15=v=>Math.round(Math.min(5,num(v))),unit=v=>String(v||'').toLowerCase()==='ml'?'ml':'g',tsOf=(v,d)=>{const t=+v;return isFinite(t)&&t>0?t:pd(d).getTime()+12*3600e3};
-  const part=c=>{if(!c||typeof c!=='object')return null;const a=num(c.amount),n=str(c.name,120);if(!n||!a)return null;return{name:n,amount:a,unit:unit(c.unit),per100:normPer(oldFix(c.per100)),fvl:Math.min(100,num(c.fvl)),nova:Math.min(4,Math.round(num(c.nova)))}};
+  const part=c=>{if(!c||typeof c!=='object')return null;const a=num(c.amount),n=str(c.name,120);if(!n||!a)return null;return{name:n,amount:a,unit:unit(c.unit),per100:normPer(oldFix(c.per100)),fvl:Math.min(100,num(c.fvl)),nova:Math.min(4,Math.round(num(c.nova))),...catRef(c)}};
   const item=x=>{if(!x||typeof x!=='object')return null;const a=num(x.amount);if(!a)return null;const parts=(Array.isArray(x.parts)?x.parts:[]).map(part).filter(Boolean);
     const r={name:str(x.name,120)||'Unbekanntes Lebensmittel',brand:str(x.brand,80),source:str(x.source,60),amount:a,unit:unit(x.unit),hint:str(x.hint,140),per100:normPer(oldFix(x.per100)),parts,fvl:Math.min(100,num(x.fvl)),nova:Math.min(4,Math.round(num(x.nova)))};
-    if(num(x.pw))r.pw=num(x.pw);if(x.edited)r.edited=true;if(ID(x.recipe))r.recipe=ID(x.recipe);
+    Object.assign(r,catRef(x));if(num(x.pw))r.pw=num(x.pw);if(x.edited)r.edited=true;if(ID(x.recipe))r.recipe=ID(x.recipe);
     if(parts.length&&!r.pw&&!r.edited&&(Array.isArray(x.parts)?x.parts:[]).some(c=>c&&c.per100&&JSON.stringify(oldFix(c.per100))!==JSON.stringify(c.per100))){const g=aggPer(parts);NUT.forEach(n=>{const w=+r.per100[n.k]||0;if(Math.abs(w-g[n.k])>1e-9&&(w>g[n.k]*1.5||w<g[n.k]/1.5))r.per100[n.k]=g[n.k]})}
     return r};
   const out={};
@@ -1222,13 +1259,13 @@ VORRANG (ganz wichtig): Die Angaben der Person unter „Abweichungen“ und „F
 A. Erstelle zuerst die tatsächlich verwendete Zutatenliste: Nimm die Rezeptzutaten und wende jede Abweichung an. Eine ersetzte Zutat wird ENTFERNT und durch den Ersatz ersetzt, niemals zusätzlich mitgerechnet (z. B. „veganes Hack statt Hackfleisch“ → kein Hackfleisch mehr; „Guacamole statt Soße“ → die Soßen-Zutaten entfallen, dafür Guacamole; „anderes Brot/Tortilla“ → nur das neue). Weggelassenes fällt weg, Zusätzliches kommt dazu, geänderte Mengen gelten. Ein anderes Bratfett ersetzt das im Rezept. Beschreibt die Person, wie viel sie davon isst oder wie eine Portion aussieht, richte die Portionsgröße danach.
 B. Feste Marken: passt eine Zutat, nimm die Nährwerte genau dieses Produkts (so gut du sie kennst) und trag die Marke bei brand ein.
 C. Mengen in Gramm (Flüssigkeiten in ml); Stück-, Löffel-, Tassen- und Cup-Angaben umrechnen (z. B. 1 Zwiebel ≈ 80 g, 1 EL Öl ≈ 10 g, 1 cup Käse gerieben ≈ 110 g). Englische Rezepte sind normal. Zutaten ohne Menge (z. B. „Öl zum Braten“) realistisch schätzen. Nährwerte je Zutat pro 100 g roh bzw. wie eingekauft, nur die Makros im Format unten.
-D. Zubereitung berücksichtigen: Gewichtsänderung (Wasserverlust beim Braten, Backen, Reduzieren; Wasseraufnahme beim Kochen von Nudeln, Reis, Hülsenfrüchten), aufgenommenes Bratfett, Nährstoffverluste durch Hitze und Kochwasser. Gib das Gesamtgewicht des fertigen Gerichts und ALLE Nährwerte pro 100 g des fertigen Gerichts (per100_cooked) an, dazu fvl (Anteil Obst, Gemüse, Hülsenfrüchte, Nüsse in %) und nova (1–4).
+D. Zubereitung berücksichtigen: Gewichtsänderung (Wasserverlust beim Braten, Backen, Reduzieren; Wasseraufnahme beim Kochen von Nudeln, Reis, Hülsenfrüchten), aufgenommenes Bratfett, Nährstoffverluste durch Hitze und Kochwasser. Gib das Gesamtgewicht des fertigen Gerichts und ALLE Nährwerte pro 100 g des fertigen Gerichts (per100_cooked) an, dazu fvl (Anteil Obst, Gemüse, Hülsenfrüchte in %, Nüsse zählen nicht) und nova (1–4); bei jeder Zutat cat ("nuss_fett" für Nüsse, Samen, Öle, Butter; "kaese"; "rotfleisch"; sonst "allgemein").
 E. name: kurz wie auf einer Speisekarte, außer die Person hat einen Namen vorgegeben. meal_types: eine oder mehrere aus Frühstück, Mittagessen, Abendessen, Snack. servings: Portionen (eine Angabe der Person hat Vorrang, sonst laut Rezept, sonst 2).
 F. applied: je angewandter Abweichung bzw. Marke ein kurzer Satz auf Deutsch (z. B. „Hackfleisch durch Erbsenprotein-Hack (DM) ersetzt“). Keine Wiederholung des Rezepttexts.
 ${(RECPROMPT.match(/Einheiten in per100:[^\n]*/)||[''])[0]}
 Halte die Antwort knapp: Zahlen ohne Erklärungen, Zutatennamen kurz auf Deutsch, höchstens 30 Zutaten (Gewürze in Kleinstmengen zu „Gewürze“ zusammenfassen).
 Antworte nur mit JSON in genau dieser Form:
-{"name":"","meal_types":["Mittagessen"],"servings":0,"total_cooked_g":0,"per100_cooked":${PER},"fvl":0,"nova":1,"ingredients":[{"name":"","brand":"","amount":0,"unit":"g","per100":${PERM},"fvl":0,"nova":1}],"applied":[""],"notes":"ein Satz, was die Zubereitung an Gewicht und Nährwerten verändert"}`;
+{"name":"","meal_types":["Mittagessen"],"servings":0,"total_cooked_g":0,"per100_cooked":${PER},"fvl":0,"nova":1,"ingredients":[{"name":"","brand":"","amount":0,"unit":"g","per100":${PERM},"fvl":0,"nova":1,"cat":"allgemein"}],"applied":[""],"notes":"ein Satz, was die Zubereitung an Gewicht und Nährwerten verändert"}`;
 const RZ_READ=`Lies das Rezept aus dem Anhang (Foto, Screenshot, Kochbuchseite oder Datei, auch mehrseitig oder schräg fotografiert). Schreib Zutaten und Mengen genau so ab, wie sie dastehen, nichts erfinden und nichts umrechnen. Hat die Person unten zusätzlich Zutaten als Text angegeben, führe beides zu einer Liste zusammen; bei Widersprüchen gilt der Text der Person. Ist im Anhang kein Rezept lesbar, lass ingredients_text leer und erkläre es kurz in problem.
 Antworte nur mit JSON: {"name":"","servings":0,"meal_types":[],"ingredients_text":"eine Zutat pro Zeile mit Menge","preparation_text":"Zubereitung kurz zusammengefasst","problem":""}`;
 const brandText=()=>(S.profile?.brands||'').trim()?`\nFeste Marken der Person (nutze deren Nährwerte, wenn eine Zutat passt, und nenne die Marke bei brand):\n${S.profile.brands.trim()}`:'';
@@ -1241,7 +1278,7 @@ async function analyzeRecipe(r,att={}){if(!sample)throw new Error('Claude ist no
   const ask=extra=>sample.json(RZ_PROMPT()+`\n\nVorgegebener Name: ${r.name||'(keiner)'}\nPortionen (Angabe der Person): ${r.svSet?r.servings:'(keine, nimm die aus dem Rezept, sonst 2)'}\nRezept-Zutaten:\n${r.ing||'(keine)'}\nZubereitung:\n${r.prep||'(keine Angabe)'}\n\nABWEICHUNGEN DER PERSON (haben Vorrang vor dem Rezept):\n${r.mod||'(keine)'}${brandText()}`+extra,o);let v;
   try{v=await ask('')}catch(e){if(!(e&&(e.code==='max_tokens'||/zu lang|abgeschnitten|unvollständig|JSON/i.test(e.message||''))))throw e;v=await ask('\n\nWICHTIG: Die letzte Antwort war zu lang und wurde abgeschnitten. Antworte diesmal extrem knapp: höchstens 15 Zutaten, Kleinmengen zusammenfassen, notes leer.')}
   if(!r.svSet&&num(v?.servings)>0)r.servings=Math.min(50,Math.round(num(v.servings)));
-  const parts=(Array.isArray(v?.ingredients)?v.ingredients:[]).slice(0,40).map(c=>({name:String(c?.name||'').slice(0,80)+(c?.brand?' ('+String(c.brand).slice(0,40)+')':''),amount:num(c?.amount),unit:c?.unit==='ml'?'ml':'g',per100:normPer(c?.per100),fvl:Math.min(100,num(c?.fvl)),nova:Math.min(4,Math.round(num(c?.nova)))})).filter(c=>c.name&&c.amount);
+  const parts=(Array.isArray(v?.ingredients)?v.ingredients:[]).slice(0,40).map(c=>({name:String(c?.name||'').slice(0,80)+(c?.brand?' ('+String(c.brand).slice(0,40)+')':''),amount:num(c?.amount),unit:c?.unit==='ml'?'ml':'g',per100:normPer(c?.per100),fvl:Math.min(100,num(c?.fvl)),nova:Math.min(4,Math.round(num(c?.nova))),...(CATMAP[String(c?.cat||'')]?{cat:CATMAP[c.cat]}:{})})).filter(c=>c.name&&c.amount);
   if(!parts.length)throw new Error('Keine Zutaten erkannt. Schreib die Zutaten bitte mit Mengen auf.');
   const raw=parts.reduce((s,c)=>s+c.amount,0),total=num(v?.total_cooked_g)||raw,sv=Math.max(1,r.servings||1),pw=Math.round(total/sv);
   let per100=normPer(v?.per100_cooked);if(!(per100.kcal>0))per100=aggPer(parts);
@@ -1315,15 +1352,16 @@ Regeln:
 - Fehlt ein Wert auf dem Etikett, ergänze ihn aus deinem Wissen über vergleichbare Produkte.
 - Alle Zahlen als JSON-Zahlen mit Punkt als Dezimalzeichen, nie als Text, nie mit Tausenderpunkt. Salz in g pro 100 g (z. B. 0.107), Vitamine in den Einheiten des Schemas.
 - unit "ml" nur für Getränke und flüssige Produkte, sonst "g". portion = typische Portionsgröße in g bzw. ml laut Packung (z. B. 1 Scheibe, 1 Riegel, 1 Glas), portion_text beschreibt sie kurz.
+- fvl = Anteil Obst, Gemüse, Hülsenfrüchte in % (Nüsse zählen nicht). cat = Nutri-Score-Kategorie: "nuss_fett" (Nüsse, Samen, Nussmus, Öle, Butter), "kaese", "rotfleisch", "getraenk" oder "allgemein". ref = übliche, gesundheitlich sinnvolle Portion in g bzw. ml (z. B. Nüsse 30, Käse 30–40, Chips 30, Schokolade 20–25).
 - meal_types: passende Mahlzeiten aus ${MEALS.join(', ')}.${brandText()}
-Antworte nur mit JSON: {"name":"","brand":"","barcode":"","unit":"g","portion":0,"portion_text":"","per100":${PER},"fvl":0,"nova":1,"meal_types":[],"source":"Etikett","read_from_image":"","problem":""}`;
+Antworte nur mit JSON: {"name":"","brand":"","barcode":"","unit":"g","portion":0,"portion_text":"","per100":${PER},"fvl":0,"nova":1,"cat":"allgemein","ref":0,"meal_types":[],"source":"Etikett","read_from_image":"","problem":""}`;
 async function analyzeProduct(txt,imgs){if(!sample)throw new Error('Claude ist noch nicht eingerichtet (⋮ › Einstellungen › Claude-Zugang).');
   const o={modelTier:imgs.length?'complex':'default'};if(imgs.length)o.images=imgs;
   const v=await sample.json(PROD_PROMPT()+'\n\nAngaben der Person:\n'+(txt||'(keine, nur Foto)')+(imgs.length?`\n(${imgs.length} Foto(s) angehängt)`:''),o);
   const per100=normPer(v?.per100);if(!(per100.kcal>0)&&!(per100.protein+per100.fat+per100.carbs>0))throw new Error(String(v?.problem||'').slice(0,200)||'Ich konnte keine Nährwerte ermitteln. Fotografiere bitte die Nährwerttabelle oder beschreibe das Produkt genauer.');
-  return{name:String(v?.name||'').slice(0,120),brand:String(v?.brand||'').slice(0,80),code:String(v?.barcode||'').replace(/\D/g,'').slice(0,14),unit:v?.unit==='ml'?'ml':'g',portion:Math.min(5000,numS(v?.portion)),ptxt:String(v?.portion_text||'').slice(0,60),per100,fvl:Math.min(100,numS(v?.fvl)),nova:Math.min(4,Math.max(1,Math.round(numS(v?.nova)||3))),types:(Array.isArray(v?.meal_types)?v.meal_types:[]).filter(t=>MEALS.includes(t)),src:String(v?.source||'Schätzung').slice(0,30),seen:String(v?.read_from_image||'').slice(0,400),problem:String(v?.problem||'').slice(0,240)}}
+  return{name:String(v?.name||'').slice(0,120),brand:String(v?.brand||'').slice(0,80),code:String(v?.barcode||'').replace(/\D/g,'').slice(0,14),unit:v?.unit==='ml'?'ml':'g',portion:Math.min(5000,numS(v?.portion)),ptxt:String(v?.portion_text||'').slice(0,60),per100,fvl:Math.min(100,numS(v?.fvl)),nova:Math.min(4,Math.max(1,Math.round(numS(v?.nova)||3))),types:(Array.isArray(v?.meal_types)?v.meal_types:[]).filter(t=>MEALS.includes(t)),cr:catRef(v),src:String(v?.source||'Schätzung').slice(0,30),seen:String(v?.read_from_image||'').slice(0,400),problem:String(v?.problem||'').slice(0,240)}}
 const PFIELDS=[['kcal','Kalorien','kcal'],['protein','Eiweiß','g'],['fat','Fett','g'],['satfat','davon gesättigt','g'],['carbs','Kohlenhydrate','g'],['sugar','davon Zucker','g'],['fiber','Ballaststoffe','g'],['salt','Salz','g']];
-function productForm(pre){const r=pre||null,it=r?r.item:null;let types=[...(r?.types||[])],imgs=[],per=it?clean(it.per100):null,meta={fvl:it?.fvl||0,nova:it?.nova||3,src:it?.source||'',code:r?.code||'',ptxt:it?.hint||'',por:it?.amount||0};
+function productForm(pre){const r=pre||null,it=r?r.item:null;let types=[...(r?.types||[])],imgs=[],per=it?clean(it.per100):null,meta={cr:it?catRef(it):{},fvl:it?.fvl||0,nova:it?.nova||3,src:it?.source||'',code:r?.code||'',ptxt:it?.hint||'',por:it?.amount||0};
   openDlg(`<div class="sin"><div class="shd"><button class="ghost ic" data-p="x" aria-label="Zurück">‹</button><h2 id="dlgT">${r?'Produkt bearbeiten':'Neues Produkt'}</h2></div>
    <p class="small mut" style="margin:0 0 10px">Für Produkte, die du oft isst, z. B. dein Joghurt, Brot oder Müsli. Danach findest du sie beim Hinzufügen unter „Deine Gerichte“.</p>
    <div class="drops"><label class="drop"><input type="file" id="pCam" accept="image/*" capture="environment">📷 Etikett oder Barcode fotografieren</label><label class="drop"><input type="file" id="pGal" accept="image/*" multiple>🖼 Aus Galerie</label></div>
@@ -1357,7 +1395,7 @@ function productForm(pre){const r=pre||null,it=r?r.item:null;let types=[...(r?.t
     if(a==='man'){if(!$('#pName'))showRes({name:$('#pTxt').value.trim().split('\n')[0].slice(0,120),brand:'',portion:0,unit:'g'});$('#pRes').scrollIntoView({behavior:'smooth',block:'start'});return}
     if(a==='go'){const txt=$('#pTxt').value.trim().slice(0,2000);if(!txt&&!imgs.length){toast('Bitte ein Foto aufnehmen oder das Produkt beschreiben');return}
       busy(b,imgs.length?'Claude liest das Etikett …':'Claude sucht die Werte …');
-      try{const v=await analyzeProduct(txt,imgs);per=v.per100;meta={fvl:v.fvl,nova:v.nova,src:v.src,code:v.code,ptxt:v.ptxt,por:v.portion};if(!types.length)types=v.types;imgs=[];showAtt();
+      try{const v=await analyzeProduct(txt,imgs);per=v.per100;meta={fvl:v.fvl,nova:v.nova,src:v.src,code:v.code,ptxt:v.ptxt,por:v.portion,cr:v.cr};if(!types.length)types=v.types;imgs=[];showAtt();
         const iss=realIssue(per,v.name)||perIssue(per,v.name);
         showRes(v,`<p class="small mut" style="margin:0 0 8px">${esc(v.src==='Etikett'?'Vom Etikett gelesen':v.src==='Wissen'?'Bekanntes Produkt':'Geschätzt')}${v.code?' · Barcode '+esc(v.code):''}${v.ptxt?' · Portion: '+esc(v.ptxt):''}${v.problem?'<br>'+esc(v.problem):''}${v.seen?`<br>Gelesen: ${esc(v.seen)}`:''}</p>`);
         $('#pRes').scrollIntoView({behavior:'smooth',block:'start'})}catch(err){$('#pRes').innerHTML=`<p class="small" style="margin-top:12px;color:var(--r)">Das hat nicht geklappt: ${esc(err.message||String(err))}</p>`}finally{unbusy(b)}return}
@@ -1366,7 +1404,7 @@ function productForm(pre){const r=pre||null,it=r?r.item:null;let types=[...(r?.t
       const por=num($('#pPor').value),unit=$('#pUnit').value==='ml'?'ml':'g';if(por>5000){toast('Bitte eine Portion bis 5000 '+unit+' eingeben');return}
       const brand=$('#pBrand').value.trim().slice(0,80),edited=!!(per&&PFIELDS.some(([k])=>Math.abs((+per[k]||0)-o[k])>1e-9));
       const x={id:r?.id||'rz'+uidGen(),kind:'prod',name:nm,brand,code:meta.code||'',desc:$('#pTxt').value.trim().slice(0,2000),types:MEALS.filter(t=>types.includes(t)),servings:1,ing:'',prep:'',mod:'',applied:[],total:0,raw:0,notes:'',
-        item:{name:nm,brand,source:'Mein Produkt',confidence:1,amount:por||100,unit,hint:por&&por===meta.por?meta.ptxt||'':'',alts:[],q:'',seen:'',per100:o,parts:[],fvl:meta.fvl||0,nova:meta.nova||3,...(edited||!per?{edited:true}:{})},ts:Date.now()};
+        item:{name:nm,brand,source:'Mein Produkt',confidence:1,amount:por||100,unit,hint:por&&por===meta.por?meta.ptxt||'':'',alts:[],q:'',seen:'',per100:o,parts:[],fvl:meta.fvl||0,nova:meta.nova||3,...(meta.cr||{}),...(edited||!per?{edited:true}:{})},ts:Date.now()};
       S.recipes=(S.recipes||[]).filter(y=>y.id!==x.id).concat(x);if(!(await put('recipes',x)))return;root._guard=null;closeDlg();if(r)closeDlg();openRecipes();toast('Produkt „'+nm+'“ gespeichert');renderQuick()}}}
 function productDlg(r){const it=r.item,u=esc(it.unit||'g');
   openDlg(`<h2 id="dlgT" style="margin-top:0">${esc(r.name)}</h2>
