@@ -158,7 +158,7 @@ label>input,label>select,label>textarea{margin-top:5px;font-weight:400;color:var
 .figs b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
 .figs span{font-size:13px;color:var(--mut)}
 .pills{display:flex;flex-wrap:wrap;gap:8px}
-.pill{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:6px;font-size:14px;font-weight:600;background:var(--soft)}
+.pill{border:0;font-family:inherit;color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:6px;font-size:14px;font-weight:600;background:var(--soft)}
 .pill::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--g)}
 .pill.over,.pill.mid{background:var(--as)}.pill.over::before,.pill.mid::before{background:var(--a)}
 .pill.heavy,.pill.low{background:var(--rs)}.pill.heavy::before,.pill.low::before{background:var(--r)}
@@ -234,6 +234,8 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .dcard{border:1.5px solid var(--line);border-radius:8px;padding:16px;margin-top:12px}
 .dcard .nm{font-size:18px;font-weight:700}
 .q{background:var(--as);border-radius:6px;padding:8px 12px;font-size:15px}
+.ig{display:flex;align-items:stretch;margin-top:10px}.ig input{flex:1 1 auto;min-width:0;border-radius:6px 0 0 6px;border-right:0}.ig button{flex:none;border-radius:0 6px 6px 0;white-space:nowrap;padding:9px 16px}.ig:focus-within input,.ig:focus-within button{border-color:var(--g)}
+.qa{margin-top:10px;border:1.5px solid var(--a,#d99a1e);border-left-width:5px;border-radius:6px;background:var(--as);padding:10px 12px}.qa .ql{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}.qa .qt{font-size:15px;margin-top:2px}.qa .ig{margin-top:8px}.qa .ig input{background:var(--card)}
 .seen{background:var(--gs);border-radius:6px;padding:8px 12px;font-size:14px}
 .conf{font-size:13px;font-weight:600;padding:3px 10px;border-radius:6px}
 .conf.h{background:var(--gs);color:var(--g)}.conf.m{background:var(--as);color:var(--a)}.conf.l{background:var(--rs);color:var(--r)}
@@ -270,6 +272,7 @@ footer{color:var(--mut);font-size:13px;padding:10px 0 30px}
 .shead .sub{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:4px}/* Kein Markieren, keine Kopier- oder Google-Vorschläge außerhalb von Eingabefeldern */
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 .tipd{border-left:4px solid var(--g,#1f9d63)}.tipd .tl{font-size:12px;font-weight:700;letter-spacing:.02em;color:var(--g,#1f9d63);text-transform:uppercase}.tipd p{margin:6px 0 0;font-size:16px;line-height:1.45}
+.nr[data-nk]{cursor:pointer}.ndl{margin:8px 0 0;display:grid;gap:8px}.ndr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline}.ndr .nb{grid-column:1/-1;height:6px;border-radius:3px;background:var(--soft);overflow:hidden}.ndr .nb i{display:block;height:100%;background:var(--g,#1f9d63)}.ndr.bad .nb i{background:#d9822b}.ndr small{color:var(--mut)}.ndm{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 </style>
 </head>
 <body>
@@ -649,10 +652,11 @@ function renderHeute(){
     const ps=keys.map(k=>{const x=N(k),p=avg[k]/T[k];let[c,l]=status(x,avg[k],T[k]);if(running&&(c==='low'||c==='mid')){c='ref';l='bisher'}return{x,c,l,p}});
     const mc=MICRO.reduce((s,k)=>s+cl(avg[k]/T[k]),0)/MICRO.length,mcC=running?'ref':mc>=.9?'ok':mc>=.6?'mid':'low';
     ps.push({x:{n:'Vitamine & Mineralstoffe'},c:mcC,l:running?'bisher':mc>=.9?'gut gedeckt':mc>=.6?'teilweise gedeckt':'zu wenig',p:mc});
-    $('#glance').innerHTML=ps.sort((a,b)=>order[a.c]-order[b.c]).map(a=>`<span class="pill ${a.c}">${a.x.n.replace('davon ','')}: ${f(a.p*100)} % · ${a.l}</span>`).join('');}
+    $('#glance').innerHTML=ps.sort((a,b)=>order[a.c]-order[b.c]).map(a=>`<button type="button" class="pill ${a.c}" data-nk="${a.x.k||'micro'}">${a.x.n.replace('davon ','')}: ${f(a.p*100)} % · ${a.l} <span aria-hidden="true">›</span></button>`).join('');}
+  ndDays=logged;
   $('#ntab').innerHTML=NUT.map(x=>{const v=avg[x.k],t=T[x.k],[c,l]=status(x,v,t,running),p=t?v/t:0,sub=SUB.includes(x.k);
     const info=[(multi?'Ø pro Tag · ':'')+'Richtwert '+(x.t==='max'?'max. ':x.t==='min'?'mind. ':'')+f(t,x.d)+' '+x.u,multi?'Summe '+f(sum[x.k],x.d)+' '+x.u:'',sup[x.k]>0?'davon '+f(sup[x.k],x.d||1)+' '+x.u+' aus Ergänzungen':'',n&&l?l:''].filter(Boolean).join(' · ');
-    return`<div class="nr${sub?' sub':''}"><div class="nn">${sub?x.n.replace(/^davon /,'<span class="mut">davon</span> '):x.n}<small>${info}</small></div><div class="nv"><b>${f(v,x.d)} ${x.u}</b>${n?`<span class="st ${c}">${f(p*100)} %</span>`:''}</div></div>`}).join('');
+    return`<div class="nr${sub?' sub':''}" data-nk="${x.k}" role="button" tabindex="0"><div class="nn">${sub?x.n.replace(/^davon /,'<span class="mut">davon</span> '):x.n}<small>${info}</small></div><div class="nv"><b>${f(v,x.d)} ${x.u}</b>${n?`<span class="st ${c}">${f(p*100)} %</span>`:''}</div></div>`}).join('');
   if(multi){const vals=days.map(d=>S.meals.some(m=>m.date===d)?dayTot(d).kcal:null),mx=Math.max(T.kcal*1.4,...vals.map(v=>v||0)),L=days.length,narrow=innerWidth<520;
     $('#kcalChart').innerHTML=`<div class="card"><h2>Kalorien pro Tag</h2><div class="cols" style="grid-template-columns:repeat(${L},minmax(0,1fr))">${vals.map((v,i)=>{const[c]=v==null?['none']:status(N('kcal'),v,T.kcal,days[i]===today);return`<div class="${c}" style="height:${v==null?2:(v/mx*100).toFixed(1)}%" title="${esc(days[i])}: ${v==null?'keine Einträge':f(v)+' kcal'}"></div>`}).join('')}<div class="tline" style="bottom:${(T.kcal/mx*100).toFixed(1)}%"><span>Ziel ${f(T.kcal)}</span></div></div><div class="clabels" style="grid-template-columns:repeat(${L},minmax(0,1fr))">${r.map((d,i)=>`<span>${per==='woche'?DN[d.getDay()].slice(0,2):(narrow&&i%3&&i!==L-1?'':d.getDate())}</span>`).join('')}</div></div>`;
   }else $('#kcalChart').innerHTML='';
@@ -718,6 +722,43 @@ function renderDayTip(d){const box=$('#dayTip');if(!d){box.hidden=true;return}co
     else{const y=ymd(new Date(pd(d).getTime()-864e5)),FY=dayFacts(y);if(FY.n){k=pickTip(FY,targets(undefined,y).T,1,'past');head='Ausgleich zu gestern';txt=(k==='ok'?'':TIPS[k].past(FY)+' ')+TIPS[k].today}
       else{k='veg';head='Für heute';txt=TIPS.veg.today}}}
   box.hidden=false;box.innerHTML=`<div class="tl">Tipp des Tages · ${esc(head)}</div><p>${esc(txt.trim())}</p>`}
+/* Detailansicht zu einem Nährwert: woher kam er (Zutat, Gericht, Mahlzeit), dazu gute Quellen bzw. was man meiden sollte */
+let ndDays=[];
+const NSRC={kcal:['good','Sättigend mit wenig Kalorien: Gemüse, Obst, Hülsenfrüchte, Vollkorn, magere Eiweißquellen.','Kalorienbomben: Frittiertes, Süßigkeiten, Gebäck, Chips, zuckerhaltige Getränke, große Portionen Käse und Wurst.'],
+  protein:['Gute Quellen: Skyr und Quark, Eier, Hülsenfrüchte (Linsen, Kichererbsen, Bohnen), Tofu, Fisch, Hähnchen, Käse in Maßen.'],
+  fat:['bad','Gute Fette: Raps- und Olivenöl, Nüsse, Samen, Avocado, fetter Fisch.','Sparsam: Frittiertes, Wurst, fettes Fleisch, Sahne, Butter, Fertiggerichte, Gebäck.'],
+  satfat:['bad','Besser: Raps- oder Olivenöl, Nüsse, Fisch, Geflügel, Hülsenfrüchte.','Meiden bzw. reduzieren: Butter, Sahne, fetter Käse, Wurst, Speck, Kokosfett, Gebäck, Schokolade.'],
+  carbs:['Gute Quellen: Vollkornbrot und -nudeln, Haferflocken, Naturreis, Kartoffeln, Hülsenfrüchte, Obst.'],
+  sugar:['bad','Besser bei Lust auf Süßes: Obst, Beeren mit Naturjoghurt, eine Handvoll Nüsse, Datteln in kleiner Menge.','Meiden: Softdrinks und Säfte, Süßigkeiten, Nuss-Nougat-Creme, gesüßte Joghurts und Müslis, Gebäck, Ketchup und Fertigsoßen.'],
+  fiber:['Gute Quellen: Haferflocken, Vollkornbrot, Hülsenfrüchte, Gemüse (Brokkoli, Möhren, Kohl), Beeren, Äpfel, Nüsse, Leinsamen, Chiasamen.'],
+  salt:['bad','Besser: frisch kochen, mit Kräutern, Gewürzen und Zitrone würzen.','Meiden bzw. reduzieren: Wurst, Schinken, Käse, Brot in großen Mengen, Fertiggerichte, Fertigsoßen, Chips, Salzstangen, Sojasoße, Brühwürfel.'],
+  vitc:['Gute Quellen: Paprika, Brokkoli, Rosenkohl, Grünkohl, Zitrusfrüchte, Kiwi, Erdbeeren, Johannisbeeren.'],
+  calcium:['Gute Quellen: Milch, Joghurt, Käse, calciumreiches Mineralwasser (über 150 mg/L), Grünkohl, Brokkoli, Sesam, Mandeln, mit Calcium angereicherte Pflanzendrinks.'],
+  iron:['Gute Quellen: rotes Fleisch, Hülsenfrüchte, Haferflocken, Vollkorn, Kürbiskerne, Spinat. Tipp: zusammen mit Vitamin C (Paprika, Obst) wird Eisen aus Pflanzen besser aufgenommen, Kaffee und Tee zum Essen hemmen es.'],
+  magnesium:['Gute Quellen: Vollkorn, Haferflocken, Nüsse, Kürbis- und Sonnenblumenkerne, Hülsenfrüchte, Bananen, dunkle Schokolade, magnesiumreiches Mineralwasser.'],
+  potassium:['Gute Quellen: Kartoffeln, Bananen, Hülsenfrüchte, Spinat, Tomaten, Avocado, Trockenobst, Nüsse.'],
+  zinc:['Gute Quellen: Rindfleisch, Käse, Eier, Haferflocken, Vollkorn, Hülsenfrüchte, Kürbiskerne, Cashews.'],
+  vitd:['Gute Quellen: vor allem Sonnenlicht auf der Haut (Frühjahr bis Herbst). Aus der Nahrung: fetter Fisch wie Lachs, Hering, Makrele, dazu Eier und Pilze. Im Winter reicht die Nahrung meist nicht, sprich ein Präparat ggf. ärztlich ab.'],
+  b12:['Gute Quellen: Fleisch, Fisch, Eier, Milchprodukte, Käse. Bei pflanzlicher Ernährung nur über angereicherte Produkte oder ein Präparat.'],
+  folate:['Gute Quellen: grünes Blattgemüse (Spinat, Salat), Brokkoli, Hülsenfrüchte, Vollkorn, Weizenkeime, Orangen.']};
+function nutDetail(k){const x=NUT.find(n=>n.k===k);if(!x)return;const days=ndDays.length?ndDays:[ymd(anchor)],multi=days.length>1,rows=new Map(),byMeal=new Map();let tot=0;
+  days.forEach(d=>dayMeals(d).forEach(m=>(m.items||[]).forEach(it=>{const us=it.parts&&it.parts.length?units(it):[it];us.forEach(u=>{const v=iv(u,k);if(!(v>0))return;tot+=v;
+    const key=(u.name+'|'+(u===it?'':it.name)).toLowerCase();let r=rows.get(key);if(!r){r={n:u.name,dish:u===it?'':it.name,v:0,where:new Set(),cnt:0};rows.set(key,r)}r.v+=v;r.cnt++;r.where.add(multi?m.type+' '+fmtD(d):m.type);
+    byMeal.set(m.type,(byMeal.get(m.type)||0)+v)})})));
+  const sup=days.reduce((s,d)=>s+suppTot(d,[k])[k],0);
+  const L=[...rows.values()].sort((a,b)=>b.v-a.v),all=tot+sup,bad=x.t==='max',src=NSRC[k]||[];const good=src[0]==='good'||src[0]==='bad'?src.slice(1):src;
+  const fx=v=>f(v,v<10?x.d||1:0)+' '+x.u;
+  openDlg(`<h2 id="dlgT" style="margin-top:0">${esc(x.n.replace(/^davon /,''))}</h2>
+   <p class="small mut" style="margin:0">${multi?`${days.length} Tage · gesamt ${fx(all)} · Ø ${fx(all/days.length)} pro Tag`:`Gesamt ${fx(all)}`}${sup>0?` · davon ${fx(sup)} aus Ergänzungen`:''}</p>
+   ${byMeal.size>1?`<div class="ndm">${[...byMeal].sort((a,b)=>b[1]-a[1]).map(([t,v])=>`<span class="pill ref" style="cursor:default">${esc(t)} ${f(v/all*100)} %</span>`).join('')}</div>`:''}
+   <h3 style="margin:14px 0 4px;font-size:15px">${bad?'Am meisten kam aus':'Geliefert haben vor allem'}</h3>
+   ${L.length?`<div class="ndl">${L.slice(0,12).map(r=>`<div class="ndr${bad?' bad':''}"><div><b>${esc(r.n)}</b>${r.cnt>1?` <small>${r.cnt}×</small>`:''}<br><small>${r.dish?esc(r.dish)+' · ':''}${esc([...r.where].slice(0,3).join(', '))}${r.where.size>3?' …':''}</small></div><div style="text-align:right"><b>${fx(r.v)}</b><br><small>${f(r.v/all*100)} %</small></div><div class="nb"><i style="width:${(r.v/L[0].v*100).toFixed(1)}%"></i></div></div>`).join('')}${L.length>12?`<p class="small mut" style="margin:0">und ${L.length-12} weitere mit zusammen ${f(L.slice(12).reduce((s,r)=>s+r.v,0)/all*100)} %</p>`:''}</div>`:'<p class="small mut">In diesem Zeitraum nichts davon eingetragen.</p>'}
+   ${good.length?`<h3 style="margin:16px 0 4px;font-size:15px">${bad?'Besser so':'Woher bekommen'}</h3>${good.map(t=>`<p class="small" style="margin:4px 0">${esc(t)}</p>`).join('')}`:''}
+   <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="pri" data-a="x">Schließen</button></div>`);
+  $('#dlg').onclick=e=>{if(e.target.closest('[data-a=x]'))closeDlg()}}
+$('#glance').addEventListener('click',e=>{const b=e.target.closest('[data-nk]');if(!b)return;if(b.dataset.nk==='micro'){const dt=$('#ntab').closest('details');dt.open=true;dt.scrollIntoView({behavior:'smooth',block:'start'});return}nutDetail(b.dataset.nk)});
+$('#ntab').addEventListener('click',e=>{const r=e.target.closest('[data-nk]');if(r)nutDetail(r.dataset.nk)});
+$('#ntab').addEventListener('keydown',e=>{if(e.key==='Enter'){const r=e.target.closest('[data-nk]');if(r)nutDetail(r.dataset.nk)}});
 function renderGoal(logged,avg,T,running,n,multi){const box=$('#goalCard'),g=S.profile?.goal||'halten',set=GOALSETS[g]||GOALSETS.halten,N=k=>NUT.find(x=>x.k===k);
   if(!n){box.innerHTML=`<h2>Für dein Ziel</h2><p class="mut" style="margin:0">${todOnly?TOD_MSG:esc(GOALS[g]||'')+': Sobald du etwas einträgst, siehst du hier, wovon du mehr oder weniger brauchst.'}</p>`;return}
   /* kurze Einschätzung: größte Lücke und größtes Zuviel */
@@ -1131,10 +1172,10 @@ Fotos:
 - Lies eine sichtbare Nährwerttabelle sorgfältig Zeile für Zeile. Nimm die Spalte "pro 100 g" bzw. "pro 100 ml", nicht "pro Portion". Komma ist Dezimaltrennzeichen. Bei "1550 kJ / 370 kcal" gilt 370 kcal. Übernimm die gelesenen Werte exakt (source "Nährwerttabelle (Foto)") und fasse in "read_from_image" kurz zusammen, was du gelesen hast (Produktname, Marke, Packungsgröße, Werte). Ist etwas unscharf oder abgeschnitten, sag es in "question".
 - Erkenne auf Produktfotos Marke, genaue Sorte und Packungsgröße.
 Werte ohne Foto: Markenprodukte, Supermarkt-Eigenmarken (Rewe, Edeka, Aldi, Lidl, Kaufland, Netto, Penny, dm, Rossmann …) und Restaurantketten mit den dir bekannten Herstellerangaben (source "Herstellerangabe"), sonst typische Werte aus BLS, Open Food Facts oder USDA (source "Datenbankwert"), sonst "Schätzung". Barcode nur, wenn du das Produkt sicher kennst; sonst confidence unter 0.4 und in "question" um Fotos der Vorderseite und der Nährwerttabelle bitten.
-"amount": laut Eingabe gegessene Menge in g (Getränke in ml); ohne Angabe eine übliche Portion. "portion_hint" nennt eine Umrechnung, z. B. "1 Teller ≈ 350 g". "alternatives": bis zu 3 andere plausible Treffer als kurze Namen. "question": kurze Rückfrage nur wenn Wichtiges unklar ist, sonst "".
+"amount": laut Eingabe gegessene Menge in g (Getränke in ml); ohne Angabe eine übliche Portion. "portion_hint" nennt eine Umrechnung, z. B. "1 Teller ≈ 350 g". "question": kurze Rückfrage nur wenn Wichtiges unklar ist, sonst "".
 Nahrungsergänzungsmittel (z. B. Vitamin-D-Kapseln, Magnesium-Brausetabletten, Omega-3, Multivitamin, Eisen, Zink) und Medikamente sind KEINE items, sondern gehören in "intake": je Eintrag "kind" ("supplement" oder "medication"), "name" (kurz, höchstens 30 Zeichen: bei einem Wirkstoff mit Menge, z. B. "Vitamin D3 1000 IE", "Ibuprofen 400 mg"; bei Kombipräparaten der Produktname oder die Wirkstoffe ohne Mengen, z. B. "Immun Vitamin C + Zink"; die Mengen stehen in per_unit), "brand", "dose" (Anzahl der eingenommenen Einheiten, ohne Angabe 1), "unit" (z. B. "Kapsel", "Tablette", "Brausetablette", "Tropfen", "Messlöffel", "Beutel"), "per_unit" (bei Ergänzungen die enthaltenen Nährstoffe pro Einheit in denselben Einheiten und Schlüsseln wie per100, nur enthaltene Nährstoffe; bei Medikamenten {}), "note" (bei Medikamenten ein kurzer allgemeiner Einnahmehinweis aus der Packungsbeilage, z. B. "Nicht auf nüchternen Magen einnehmen", ohne Dosierungsempfehlung; sonst ""). Proteinpulver, Shakes, Riegel und Fruchtgummis mit Kalorien sind normales Essen (items). Enthält die Eingabe nur Ergänzungen oder Medikamente, bleibt "items" leer.
 Antworte NUR mit JSON in dieser Form:
-{"dish_name":"","intake":[],"items":[{"dish":"","name":"","brand":"","source":"","confidence":0.0,"amount":0,"unit":"g","portion_hint":"","per100":${PER},"fvl":0,"nova":1,"cat":"allgemein","ref":0,"components":[{"name":"","amount":0,"unit":"g","per100":${PER},"fvl":0,"nova":1,"cat":"allgemein","ref":0}],"alternatives":[],"question":"","read_from_image":""}]}
+{"dish_name":"","intake":[],"items":[{"dish":"","name":"","brand":"","source":"","confidence":0.0,"amount":0,"unit":"g","portion_hint":"","per100":${PER},"fvl":0,"nova":1,"cat":"allgemein","ref":0,"components":[{"name":"","amount":0,"unit":"g","per100":${PER},"fvl":0,"nova":1,"cat":"allgemein","ref":0}],"question":"","read_from_image":""}]}
 Einheiten in per100: kcal; Gramm für protein, fat, satfat, carbs, sugar, fiber, salt, water, alcohol; Milligramm für vitc, calcium, iron, magnesium, potassium, zinc, chol, b1, b2, b6, vite, chloride, fluoride, copper, manganese, phosphorus, sulfur; Mikrogramm für vitd, b12, folate, vita (Retinol-Äquivalente), iodine, selenium. Ist ein Wert völlig unbekannt, lass das Feld weg statt 0 zu schreiben. Fülle Vitamine und Mineralstoffe immer mit realistischen Schätzwerten. "fvl" ist der Anteil an Obst, Gemüse und Hülsenfrüchten in Prozent (0–100, Nüsse zählen NICHT dazu), "cat" die Nutri-Score-Kategorie: "nuss_fett" (Nüsse, Samen, Kerne, Nussmus, Öle, Butter, Margarine), "kaese" (Käse), "rotfleisch" (Rind, Schwein, Lamm, Wurst, Schinken), "getraenk" oder "allgemein"; "ref" die übliche, gesundheitlich sinnvolle Portion dieses Lebensmittels in g bzw. ml (z. B. Nüsse 30, Käse 30–40, Öl 10–15, Butter 10, Chips 30, Schokolade 20–25, Obst 150, Saft 200, Joghurt 150, Brot 50–100, Hauptgericht 350–500), "nova" der Verarbeitungsgrad nach NOVA (1 unverarbeitet, 2 Küchenzutat, 3 verarbeitet, 4 stark verarbeitet, z. B. Chips, Softdrinks, Fertiggerichte, Süßwaren, Wurst).`;
 /* Höchstwerte pro 100 g (physikalisch bzw. bei echten Lebensmitteln kaum überschreitbar) */
 const PMAX={kcal:900,protein:100,fat:100,satfat:100,carbs:100,sugar:100,fiber:100,salt:100,water:100,alcohol:100,vitc:2000,calcium:2000,iron:100,magnesium:1000,potassium:5000,zinc:100,vitd:100,b12:100,folate:3000,chol:3000,vita:30000,b1:20,b2:20,b6:20,vite:200,chloride:61000,fluoride:10,iodine:5000,copper:15,manganese:70,phosphorus:2000,selenium:2000,sulfur:2000};
@@ -1242,12 +1283,10 @@ function cardHTML(it,i){const cf=it.confidence>=.7?['h','Sicher']:it.confidence>
     <div class="row" style="justify-content:space-between;align-items:flex-start"><div><div class="nm">${esc(it.name)}</div>${it.brand?`<div class="small mut">${esc(it.brand)}</div>`:''}</div><span class="conf ${cf[0]}">${cf[1]}</span></div>
     <div class="small mut" style="margin-top:4px">Quelle: ${esc(it.source)}${it.edited?' · von dir angepasst':''} · pro 100 ${esc(it.unit)}: ${f(it.per100.kcal)} kcal</div>
     ${it.seen?`<div class="seen" style="margin-top:8px"><b>Aus dem Foto gelesen:</b> ${esc(it.seen)}</div>`:''}
-    ${it.q?`<div class="q" style="margin-top:8px"><b>Rückfrage:</b> ${esc(it.q)}</div>`:''}
     <div class="row" style="margin-top:12px"><label class="row" style="gap:8px;color:var(--ink)">Gegessen<input data-f="amt" class="amt" value="${fi(it.amount,1)}" inputmode="decimal"> ${esc(it.unit)}</label>${it.hint?`<span class="small mut">${esc(it.hint)}</span>`:''}</div>
     <div class="macro live" style="margin-top:8px">${macroLine(it)}</div>
     ${it.parts&&it.parts.length?`<details style="margin-top:6px"><summary class="small">Zutaten ansehen (${it.parts.length})</summary><div class="pw">${partsHTML(it)}</div></details>`:''}
-    ${it.alts.length?`<div class="small" style="margin:10px 0 6px">Nicht ganz richtig? Meintest du:</div><div class="chips">${it.alts.map((a,j)=>`<button type="button" class="chip" data-act="alt" data-j="${j}">${esc(a)}</button>`).join('')}</div>`:''}
-    <div class="row" style="margin-top:10px"><input data-f="fix" placeholder="Korrektur, z. B. „die Light-Variante“ oder „Größe L“" style="flex:1 1 220px" aria-label="Korrektur"><button type="button" data-act="fix">Korrigieren</button></div>
+    ${it.q?`<div class="qa"><div class="ql">Rückfrage</div><div class="qt">${esc(it.q)}</div><div class="ig"><input data-f="fix" enterkeyhint="send" placeholder="Hier antworten …" aria-label="Antwort auf die Rückfrage"><button type="button" class="pri" data-act="fix">Antworten</button></div></div>`:`<div class="ig"><input data-f="fix" enterkeyhint="send" placeholder="Was stimmt nicht?" aria-label="Korrektur"><button type="button" data-act="fix">Korrigieren</button></div>`}
     <div class="row" style="margin-top:10px"><label class="chip btn" style="display:inline-flex;align-items:center;cursor:pointer;color:var(--ink)"><input type="file" accept="image/*" capture="environment" data-f="photo" style="position:absolute;opacity:0;width:1px;height:1px">📷 Foto aufnehmen</label><label class="chip btn" style="display:inline-flex;align-items:center;cursor:pointer;color:var(--ink)"><input type="file" accept="image/*" multiple data-f="photo" style="position:absolute;opacity:0;width:1px;height:1px">🖼 Aus Galerie</label>${it.parts&&it.parts.length?'<button type="button" class="chip" data-act="split">In einzelne Gerichte aufteilen</button>':''}<button type="button" class="chip" data-act="rm">Entfernen</button></div>
     <details style="margin-top:8px"><summary class="small">Werte pro 100 ${esc(it.unit)} prüfen oder korrigieren</summary><div class="edit">${NUT.map(x=>`<label>${x.n.replace('davon ','')} (${x.u})<input data-k="${x.k}" value="${fi(it.per100[x.k],2)}" inputmode="decimal"></label>`).join('')}</div></details>
   </div>`}
@@ -1283,6 +1322,7 @@ $('#draft').addEventListener('change',async e=>{if(e.target.dataset.f!=='photo')
 $('#draft').addEventListener('click',e=>{const b=e.target.closest('button[data-act]'),ic=b&&b.closest('.dcard[data-in]');if(!ic)return;const i=+ic.dataset.in;
   if(b.dataset.act==='inrm'){draftIn.splice(i,1);renderDraft()}
   if(b.dataset.act==='inkind'){const x=draftIn[i];x.kind=x.kind==='med'?'supp':'med';if(x.kind==='med')x.nut={};renderDraft()}});
+$('#draft').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.f==='fix'){e.preventDefault();e.target.parentElement.querySelector('button[data-act=fix]')?.click()}});
 $('#draft').addEventListener('click',async e=>{const b=e.target.closest('button[data-act]');if(!b||b.closest('.dcard[data-in]'))return;const a=b.dataset.act,card=b.closest('.dcard'),i=card?+card.dataset.i:-1;
   if(a==='rm'){draft.splice(i,1);renderDraft()}
   if(a==='split'){learnSplit(draft[i]);draft.splice(i,1,...splitDish(draft[i]).map(x=>({...x,confidence:1,alts:[],q:'',seen:''})));renderDraft()}
@@ -1290,9 +1330,9 @@ $('#draft').addEventListener('click',async e=>{const b=e.target.closest('button[
   if(a==='save')saveMeal();
   if(a==='alt'||a==='fix'){const it=draft[i],q=a==='alt'?it.alts[+b.dataset.j]:card.querySelector('[data-f=fix]').value.trim();if(!q)return;
     busy(b,'…');
-    try{if(a==='fix'){const lf=localFix(it,q);if(lf){draft[i]=lf.it;renderDraft();toast(lf.msg);return}}
+    try{if(a==='fix'&&!it.q){const lf=localFix(it,q);if(lf){draft[i]=lf.it;renderDraft();toast(lf.msg);return}}
       const comp=a==='fix'&&it.parts&&it.parts.length?`\nBestandteile bisher (Menge im Gericht): ${it.parts.map(c=>`${c.name} ${f(c.amount*(it.amount/(it.pw||partsTot(it)||1)),0)} ${c.unit||'g'}`).join('; ')}.`:'';
-      const rr=await recognize(a==='alt'?`Genau dieses Produkt bzw. Gericht: ${q}. Gegessene Menge: ${f(it.amount)} ${it.unit}. Gib nur diesen einen Eintrag zurück.`:`KORREKTUR EINES BESTEHENDEN EINTRAGS.\nBisher erkannt: ${it.name}${it.brand?' ('+it.brand+')':''}, insgesamt ${f(it.amount)} ${it.unit}.${comp}\nKorrektur der Person: ${q}\nRegeln: Wende NUR diese Korrektur an und übernimm alles andere unverändert (gleiche Bestandteile, gleiche Mengen, gleiche Nährwerte). „weniger“, „mehr“, „halb“, „doppelt“ beziehen sich auf die bisherigen Mengen oben: „50 g weniger X“ heißt bisherige Menge von X minus 50 g. Gib genau EINEN Eintrag zurück, bei mehreren Bestandteilen mit allen Bestandteilen in components und amount = Summe.`,[]);
+      const rr=await recognize(a==='alt'?`Genau dieses Produkt bzw. Gericht: ${q}. Gegessene Menge: ${f(it.amount)} ${it.unit}. Gib nur diesen einen Eintrag zurück.`:`KORREKTUR EINES BESTEHENDEN EINTRAGS.\nBisher erkannt: ${it.name}${it.brand?' ('+it.brand+')':''}, insgesamt ${f(it.amount)} ${it.unit}.${comp}${it.q?`\nDeine Rückfrage dazu war: ${it.q}\nAntwort der Person: ${q}\nIst die Rückfrage damit beantwortet, lass "question" leer.`:`\nKorrektur der Person: ${q}`}\nRegeln: Wende NUR diese Korrektur an und übernimm alles andere unverändert (gleiche Bestandteile, gleiche Mengen, gleiche Nährwerte). „weniger“, „mehr“, „halb“, „doppelt“ beziehen sich auf die bisherigen Mengen oben: „50 g weniger X“ heißt bisherige Menge von X minus 50 g. Gib genau EINEN Eintrag zurück, bei mehreren Bestandteilen mit allen Bestandteilen in components und amount = Summe.`,[]);
       if(!rr.length){draft.splice(i,1);draftIn.push(...rr.intake);renderDraft();toast(rr.intake.length===1?'Als Nahrungsergänzung bzw. Medikament übernommen':'Als Nahrungsergänzungen übernommen');return}
       let n=rr.length>1&&a==='fix'?makeDish(it.name,rr.map(x=>{const{dish,...r}=x;return r})):rr[0];if(a==='alt')n.amount=it.amount;delete n.dish;
       if(a==='fix'){const dir=/\b(weniger|ohne|kein|keine|weg|raus|halb|hälfte|nur)\b/i.test(q)?-1:/\b(mehr|zusätzlich|extra|doppelt|noch)\b/i.test(q)?1:0,k0=iv(it,'kcal'),k1=iv(n,'kcal');

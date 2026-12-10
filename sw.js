@@ -1,5 +1,5 @@
-/* Service Worker: lädt immer zuerst die neueste Version aus dem Netz, offline aus dem Speicher. Version 98ea4a7c08 */
-const C='et-98ea4a7c08';
+/* Service Worker: lädt immer zuerst die neueste Version aus dem Netz, offline aus dem Speicher. Version 91e1cf8edd */
+const C='et-91e1cf8edd';
 const CORE=['./','index.html','manifest.webmanifest','vendor/anthropic-1.15.0.js','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
