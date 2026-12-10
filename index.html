@@ -1372,7 +1372,7 @@ function productDlg(r){const it=r.item,u=esc(it.unit||'g');
    <p class="small" style="margin:0">Pro Portion: ${macroLine(it)}</p>
    <p class="small mut" style="margin:6px 0 0">Pro 100 ${u}: ${f(it.per100.kcal)} kcal · Eiweiß ${f(it.per100.protein,1)} g · Fett ${f(it.per100.fat,1)} g · KH ${f(it.per100.carbs,1)} g · Salz ${f(it.per100.salt,2)} g</p>
    ${(w=>w?`<p class="small" style="color:var(--at,#b45309)">⚠ ${esc(w)} Bitte prüfen.</p>`:'')(itemIssue(it))}
-   <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="ghost" data-r="del">Löschen</button><button class="ghost" data-r="edit">Bearbeiten</button><button class="pri" data-r="add">Eintragen</button></div>`);
+   <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="ghost" data-r="del">Löschen</button><button class="ghost" data-r="share" data-id="${esc(r.id)}">Teilen</button><button class="ghost" data-r="edit">Bearbeiten</button><button class="pri" data-r="add">Eintragen</button></div>`);
   $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-r]');if(!b)return;const a=b.dataset.r;
     if(a==='add'){draft.push({...rzItem(r),confidence:1,alts:[],q:'',seen:''});closeAll();nav('erfassen');setTimeout(renderDraft,50);toast('Hinzugefügt, bitte Menge prüfen');return}
     if(a==='edit')return productForm(r);
@@ -1385,7 +1385,7 @@ function recipeDlg(id){const r=(S.recipes||[]).find(y=>y.id===id);if(!r)return;i
    <p class="small" style="margin:0">Pro Portion: ${macroLine(it)}</p>
    ${r.notes?`<p class="small mut">${esc(r.notes)}</p>`:''}
    <details style="margin-top:6px"><summary class="small">Zutaten (pro Portion)</summary><div class="small">${it.parts.map(c=>`<div class="row" style="justify-content:space-between"><span>${esc(c.name)}</span><span class="mut">${f(c.amount,c.amount<10?1:0)} ${esc(c.unit)}</span></div>`).join('')}</div></details>
-   <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="ghost" data-r="del">Löschen</button><button class="ghost" data-r="edit">Bearbeiten</button><button class="pri" data-r="add">Eintragen</button></div>`);
+   <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="ghost" data-r="del">Löschen</button><button class="ghost" data-r="share" data-id="${esc(r.id)}">Teilen</button><button class="ghost" data-r="edit">Bearbeiten</button><button class="pri" data-r="add">Eintragen</button></div>`);
   $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-r]');if(!b)return;const a=b.dataset.r;
     if(a==='add'){draft.push({...rzItem(r),confidence:1,alts:[],q:'',seen:''});closeAll();nav('erfassen');setTimeout(renderDraft,50);toast('Hinzugefügt, bitte Menge prüfen');return}
     if(a==='edit')return recipeForm({id:r.id,name:r.name,servings:r.servings,ing:r.ing,prep:r.prep,mod:r.mod||'',types:r.types||[]});
@@ -1942,7 +1942,7 @@ async function doInstall(){if(instEv){const e=instEv;instEv=null;try{await e.pro
   $('#dlg').onclick=e=>{if(e.target.closest('button[data-ix]'))closeDlg()}}
 /* Einstieg für neue Nutzer: Willkommen, Claude, Google Drive, Installieren. Danach das Profil. */
 const onbSteps=()=>{const c=cfg();return['hallo',...(isIOS&&!isApp()?['inst']:[]),...(c.key?[]:['key']),...(c.gClient&&!c.gOk?['drive']:[]),...(!isIOS&&!isApp()?['inst']:[])]};
-function onbFinish(){const n=cfg();n.onb=1;delete n.onbStep;setCfg(n);closeAll();aiReady();rerender();setTimeout(()=>toast(S.profile?'Fertig eingerichtet':'Jetzt noch kurz deine Angaben, dann kann es losgehen'),300)}
+function onbFinish(){const n=cfg();n.onb=1;delete n.onbStep;setCfg(n);closeAll();aiReady();rerender();setTimeout(rzIncoming,900);setTimeout(()=>toast(S.profile?'Fertig eingerichtet':'Jetzt noch kurz deine Angaben, dann kann es losgehen'),300)}
 let onbL=null;
 function openOnb(step){const L=onbL||(onbL=onbSteps());let i=Math.max(0,L.indexOf(step||'hallo'));const s=L[i],last=i===L.length-1,c=cfg();
   const next=()=>last?onbFinish():openOnb(L[i+1]);
@@ -1978,11 +1978,44 @@ function openOnb(step){const L=onbL||(onbL=onbSteps());let i=Math.max(0,L.indexO
       catch(err){$('#oMsg').textContent=err.message||String(err);b.disabled=false}}}}
 function onbStart(){const c=cfg();
   if(setupConflict){const o=setupConflict;setupConflict=null;setTimeout(()=>confirmSetup(o),400);return}
-  if(c.onb){if(setupDone)toast('Claude-Zugang eingerichtet');return}
-  if(S.profile||S.meals.length){setCfg({...c,onb:1});if(setupDone)toast('Claude-Zugang eingerichtet');return}
+  if(c.onb){if(setupDone)toast('Claude-Zugang eingerichtet');setTimeout(rzIncoming,500);return}
+  if(S.profile||S.meals.length){setCfg({...c,onb:1});if(setupDone)toast('Claude-Zugang eingerichtet');setTimeout(rzIncoming,500);return}
   if(c.onbStep==='done'){onbFinish();return}
   if(gdAfter==='err')return;
   setTimeout(()=>openOnb(c.onbStep||'hallo'),350)}
+/* ---------- Rezepte und Produkte teilen: alles steckt im Link (…/#rezept=…), keine neuen Claude-Kosten ---------- */
+const RZK='ernaehrungstagebuch.rezeptIn';
+async function rzPack(o){const js=JSON.stringify(o);
+  if(window.CompressionStream){try{const buf=await new Response(new Blob([js]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
+    let bin='';new Uint8Array(buf).forEach(b=>bin+=String.fromCharCode(b));return'z'+btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}catch(e){}}
+  return'j'+b64u(js)}
+async function rzUnpack(t){t=String(t||'');const kind=t[0],d=t.slice(1).replace(/-/g,'+').replace(/_/g,'/');
+  if(kind==='j')return JSON.parse(unb64u(t.slice(1)));
+  if(kind!=='z')throw new Error('unbekannt');const bin=atob(d),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  return JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text())}
+async function shareRecipe(id){const r=(S.recipes||[]).find(y=>y.id===id);if(!r)return;const prod=isProd(r);
+  const o={v:1,r:{...clean(r)}};delete o.r.id;
+  let url;try{url=APP_URL+'#rezept='+await rzPack(o)}catch(e){toast('Teilen ging nicht.');return}
+  const text=(prod?'Produkt':'Rezept')+' „'+r.name+'“ aus meinem Ernährungstagebuch. Tippe auf den Link, dann kannst du es in deine App übernehmen.';
+  try{if(navigator.share){await navigator.share({title:r.name,text,url});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(text+'\n'+url);toast('Link kopiert. Füge ihn in eine Nachricht ein.')}catch(e){toast('Kopieren ging nicht.')}}
+document.addEventListener('click',e=>{const b=e.target.closest('#dlg button[data-r="share"]');if(!b)return;e.stopPropagation();shareRecipe(b.dataset.id)},true);
+(function(){const h=location.hash,m=h.match(/rezept=([A-Za-z0-9_-]+)/);if(!m)return;history.replaceState(null,'',location.pathname+'#tagebuch');try{localStorage.setItem(RZK,m[1])}catch(e){}})();
+async function rzIncoming(){let t='';try{t=localStorage.getItem(RZK)||''}catch(e){}if(!t)return;try{localStorage.removeItem(RZK)}catch(e){}
+  let x=null;try{const o=await rzUnpack(t);const{data}=sanitizeData({recipes:[{...(o&&o.r||{}),id:'rz'+Date.now().toString(36)}]});x=data.recipes&&data.recipes[0]}catch(e){}
+  if(!x||!x.item){toast('Der Rezept-Link ist unvollständig. Lass ihn dir nochmal schicken.');return}
+  const prod=isProd(x),it=x.item,same=(S.recipes||[]).find(y=>y.name.trim().toLowerCase()===x.name.trim().toLowerCase());
+  openDlg(`<h2 id="dlgT" style="margin-top:0">${prod?'Produkt':'Rezept'} übernehmen?</h2>
+   <p style="margin:0 0 4px"><b>${esc(x.name)}</b>${x.brand?' · '+esc(x.brand):''}</p>
+   <p class="small mut" style="margin:0 0 8px">${prod?'Portion '+f(it.amount)+' '+esc(it.unit||'g'):(x.servings===1?'1 Portion':x.servings+' Portionen')+' à '+f(it.amount)+' g'}</p>
+   <p class="small" style="margin:0">Pro Portion: ${macroLine(it)}</p>
+   ${it.parts&&it.parts.length?`<details style="margin-top:6px"><summary class="small">Zutaten (pro Portion)</summary><div class="small">${it.parts.map(c=>`<div class="row" style="justify-content:space-between"><span>${esc(c.name)}</span><span class="mut">${f(c.amount,c.amount<10?1:0)} ${esc(c.unit)}</span></div>`).join('')}</div></details>`:''}
+   <p class="small mut" style="margin:10px 0 0">Die Werte wurden schon erkannt und werden so übernommen, ohne neue Claude-Kosten. Du kannst ${prod?'es':'das Rezept'} danach bearbeiten.</p>
+   ${same?`<p class="small" style="margin:8px 0 0">Du hast schon ${isProd(same)?'ein Produkt':'ein Rezept'} mit diesem Namen. Es bleibt erhalten, das neue kommt dazu.</p>`:''}
+   <div class="row" style="margin-top:14px;gap:8px;justify-content:flex-end"><button class="ghost" data-ri="x">Nicht übernehmen</button><button class="pri" data-ri="ok">Übernehmen</button></div>`);
+  $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-ri]');if(!b)return;if(b.dataset.ri==='x')return closeDlg();
+    b.disabled=true;S.recipes=S.recipes||[];S.recipes.push(x);try{await put('recipes',x)}catch(err){S.recipes=S.recipes.filter(y=>y!==x);b.disabled=false;toast(storeErr(err));return}
+    closeAll();renderQuick();toast((prod?'Produkt':'Rezept')+' „'+x.name+'“ übernommen');setTimeout(()=>recipeDlg(x.id),300)}}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 resetForm();
 (async()=>{
