@@ -1466,10 +1466,15 @@ function recipeDlg(id){const r=(S.recipes||[]).find(y=>y.id===id);if(!r)return;i
     if(a==='del'){S.recipes=S.recipes.filter(y=>y.id!==r.id);await del('recipes',r.id);closeDlg();if($('#dlgT')?.textContent==='Rezepte')openRecipes();renderQuick();
       toast('Rezept gelöscht',async()=>{S.recipes.push(r);await put('recipes',r);renderQuick();if($('#dlgT')?.textContent==='Rezepte')openRecipes()})}}}
 let quickMap=new Map();
+/* „Deine Gerichte“: immer genau eine Portion vorschlagen (Tobi 10.12.): übliche Portion von Claude (ref) bzw. Rezeptportion; sonst die übliche eigene Menge, höchstens eine Standardportion */
+function onePortion(it,am){const x={...clean(it),parts:clean(it.parts||[])};let por=+it.ref||+it.pw||0;
+  if(!por){const a=(am||[]).filter(v=>v>0).sort((p,q)=>p-q),med=a.length?a[Math.floor((a.length-1)/2)]:+it.amount||0,kc=+(it.per100||{}).kcal||0,cap=it.unit==='ml'?(kc>20?250:500):catOf(it)==='gen'&&!/chips|flips|cracker|salzstange|schokolade|praline|gummi|bonbon|keks|riegel/i.test(it.name||'')?(kc>0?Math.max(150,(targets().T.kcal||2000)*.22/kc*100):0):refOf({...it,ref:0});por=cap?Math.min(med,cap):med}
+  por=Math.round(por>=100?por/5:por)*(por>=100?5:1);if(por>0&&Math.abs(por-x.amount)>.5){x.amount=por}return x}
 function renderQuick(){const q=$('#qSearch').value.trim().toLowerCase(),seen=new Map(),type=$('#mType').value,now=Date.now();
   /* Relevanz: wie oft zur gewählten Mahlzeit, wie oft insgesamt, wie kürzlich */
   [...S.meals].sort((a,b)=>b.ts-a.ts).forEach(m=>(m.items||[]).forEach(it=>{const k=(it.name+'|'+(it.brand||'')).toLowerCase();
-    let e=seen.get(k);if(!e){e={it,n:0,nt:0,last:m.ts};seen.set(k,e)}e.n++;if(m.type===type)e.nt++}));
+    let e=seen.get(k);if(!e){e={it,n:0,nt:0,last:m.ts,am:[]};seen.set(k,e)}e.n++;e.am.push(+it.amount||0);if(m.type===type)e.nt++}));
+  seen.forEach(e=>e.it=onePortion(e.it,e.am));
   const score=e=>e.nt*3+e.n+Math.max(0,2-(now-e.last)/864e5/7);
   const all=[...seen.entries()].filter(([k])=>!q||k.includes(q)).sort((a,b)=>score(b[1])-score(a[1]));
   const chip=([k,e])=>`<button type="button" class="chip" data-k="${esc(k)}">${esc(e.it.name)} · ${f(e.it.amount)} ${esc(e.it.unit||'g')}${e.n>1?` <small class="mut">${e.n}×</small>`:''}</button>`;
