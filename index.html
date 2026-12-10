@@ -333,6 +333,8 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,
   <details class="card qcard" id="qBox"><summary><h2 style="margin:0">Deine Gerichte</h2><small class="mut" id="qCount"></small></summary>
   <input id="qSearch" placeholder="Bereits gegessene Gerichte durchsuchen" aria-label="Gerichte suchen" style="margin-top:10px">
   <div id="quick" style="margin-top:10px"></div></details>
+  <details class="card qcard" id="sBox"><summary><h2 style="margin:0">Ergänzungen &amp; Medikamente</h2></summary>
+  <div id="squick" style="margin-top:10px"></div></details>
 </section>
 
 <section id="v-gewicht" hidden>
@@ -1407,11 +1409,27 @@ function renderQuick(){const q=$('#qSearch').value.trim().toLowerCase(),seen=new
       return(m.length?`<div class="qh">Deine Rezepte ${esc(zumT(type))}</div><div class="chips">${m.map(rc).join('')}</div>`:'')+(o.length?`<div class="qh">${m.length?'Andere Rezepte':'Deine Rezepte'}</div><div class="chips">${o.map(rc).join('')}</div>`:'')+(pr.length?`<div class="qh">Deine Produkte</div><div class="chips">${pr.map(r=>`<button type="button" class="chip" data-k="rz:${esc(r.id)}">${ic('tag')} ${esc(r.name)} · ${f(r.item.amount)} ${esc(r.item.unit||'g')}</button>`).join('')}</div>`:'')})()+
     (top.length?`<div class="qh">Oft ${esc(zumT(type))}</div><div class="chips">${top.map(chip).join('')}</div>`:'')+
     (rest.length?`${top.length||rzAll.length?'<div class="qh">Weitere</div>':''}<div class="chips">${rest.map(chip).join('')}</div>`:'');
-  if(q)$('#qBox').open=true;
+  if(q)$('#qBox').open=true;renderSuppQuick(q);
   quickMap=new Map([...seen].map(([k,e])=>[k,e.it]).concat((S.recipes||[]).map(r=>['rz:'+r.id,rzItem(r)])));
 }
 $('#mType').addEventListener('change',renderQuick);
 $('#qSearch').addEventListener('input',renderQuick);
+/* Ergänzungen & Medikamente: nur bereits eingenommene + Standard-Medikamente */
+const STD_MEDS=[['Ibuprofen 400 mg','Tablette'],['Paracetamol 500 mg','Tablette'],['ASS 500 mg','Tablette'],['Cetirizin 10 mg','Tablette'],['Loratadin 10 mg','Tablette'],['Pantoprazol 20 mg','Tablette'],['Loperamid 2 mg','Kapsel'],['Naproxen 250 mg','Tablette']];
+let suppMap=new Map();
+function renderSuppQuick(q){const seen=new Map();
+  [...(S.intake||[])].sort((a,b)=>b.ts-a.ts).forEach(x=>{const k=(x.kind+'|'+x.name+'|'+(x.brand||'')).toLowerCase();let e=seen.get(k);if(!e){e={x,n:0};seen.set(k,e)}e.n++});
+  const own=[...seen.entries()].filter(([k])=>!q||k.includes(q)).sort((a,b)=>b[1].n-a[1].n),sup=own.filter(([,e])=>e.x.kind!=='med'),med=own.filter(([,e])=>e.x.kind==='med');
+  const nm=new Set([...seen.values()].map(e=>e.x.name.toLowerCase().replace(/\s+/g,''))),std=STD_MEDS.filter(([n])=>!nm.has(n.toLowerCase().replace(/\s+/g,''))&&(!q||n.toLowerCase().includes(q)));
+  const chip=([k,e])=>`<button type="button" class="chip" data-s="${esc(k)}">${esc(shortName(e.x))}${e.x.brand?` <small class="mut">${esc(e.x.brand)}</small>`:''} · ${f(e.x.dose,1)} ${esc(e.x.unit||'Stück')}${e.n>1?` <small class="mut">${e.n}×</small>`:''}</button>`;
+  
+  $('#squick').innerHTML=(sup.length?`<div class="qh">Deine Nahrungsergänzungen</div><div class="chips">${sup.map(chip).join('')}</div>`:'')+(med.length?`<div class="qh">Deine Medikamente</div><div class="chips">${med.map(chip).join('')}</div>`:'')+
+    (std.length?`<div class="qh">Häufige Medikamente</div><div class="chips">${std.map(([n,u])=>`<button type="button" class="chip" data-s="std:${esc(n)}">${esc(n)} · 1 ${esc(u)}</button>`).join('')}</div>`:'')+
+    (!sup.length&&!med.length?`<p class="mut small" style="margin:4px 0 0">${q?'Keine eigenen Treffer.':'Nahrungsergänzungen und Medikamente, die du einträgst, erscheinen hier zum schnellen Auswählen.'}</p>`:'');
+  if(q&&(sup.length||med.length))$('#sBox').open=true;
+  suppMap=new Map([...seen].map(([k,e])=>[k,e.x]).concat(STD_MEDS.map(([n,u])=>['std:'+n,{kind:'med',name:n,brand:'',dose:1,unit:u,nut:{},note:''}])))}
+$('#squick').addEventListener('click',e=>{const b=e.target.closest('button[data-s]');if(!b)return;const x=suppMap.get(b.dataset.s);if(!x)return;
+  draftIn.push({kind:x.kind==='med'?'med':'supp',name:x.name,brand:x.brand||'',dose:x.dose||1,unit:x.unit||'Stück',nut:clean(x.nut||{}),note:x.note||''});renderDraft();toast('Hinzugefügt, bitte Menge prüfen')});
 $('#quick').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;const it=quickMap.get(b.dataset.k);if(!it)return;draft.push({...clean(it),parts:clean(it.parts||[]),confidence:1,alts:[],q:'',seen:''});renderDraft();toast('Hinzugefügt, bitte Menge prüfen')});
 
 /* ---------- Sättigung, Dialoge ---------- */
