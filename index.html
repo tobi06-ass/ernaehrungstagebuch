@@ -269,6 +269,7 @@ footer{color:var(--mut);font-size:13px;padding:10px 0 30px}
 
 .shead .sub{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:4px}/* Kein Markieren, keine Kopier- oder Google-Vorschläge außerhalb von Eingabefeldern */
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.tipd{border-left:4px solid var(--g,#1f9d63)}.tipd .tl{font-size:12px;font-weight:700;letter-spacing:.02em;color:var(--g,#1f9d63);text-transform:uppercase}.tipd p{margin:6px 0 0;font-size:16px;line-height:1.45}
 </style>
 </head>
 <body>
@@ -299,6 +300,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,
     <div class="card"><div class="gauge"><svg id="gauge" viewBox="0 0 240 132" role="img" aria-label="Tacho Ernährungsqualität"></svg><div class="score" id="score">–</div><div class="verdict" id="verdict"></div></div><p class="small mut" id="scoreNote" style="margin-bottom:0;text-align:center"></p></div>
     <div class="card" id="energy"></div>
   </div>
+  <div class="card tipd" id="dayTip" hidden></div>
   <div class="card" id="goalCard"></div>
   <div class="card" id="waterSum"></div>
   <div class="card"><h2>Auf einen Blick</h2><div class="pills" id="glance"></div>
@@ -655,7 +657,7 @@ function renderHeute(){
     $('#kcalChart').innerHTML=`<div class="card"><h2>Kalorien pro Tag</h2><div class="cols" style="grid-template-columns:repeat(${L},minmax(0,1fr))">${vals.map((v,i)=>{const[c]=v==null?['none']:status(N('kcal'),v,T.kcal,days[i]===today);return`<div class="${c}" style="height:${v==null?2:(v/mx*100).toFixed(1)}%" title="${esc(days[i])}: ${v==null?'keine Einträge':f(v)+' kcal'}"></div>`}).join('')}<div class="tline" style="bottom:${(T.kcal/mx*100).toFixed(1)}%"><span>Ziel ${f(T.kcal)}</span></div></div><div class="clabels" style="grid-template-columns:repeat(${L},minmax(0,1fr))">${r.map((d,i)=>`<span>${per==='woche'?DN[d.getDay()].slice(0,2):(narrow&&i%3&&i!==L-1?'':d.getDate())}</span>`).join('')}</div></div>`;
   }else $('#kcalChart').innerHTML='';
   $('#assess').hidden=true;
-  renderGoal(logged,avg,T,running,n,multi);
+  renderGoal(logged,avg,T,running,n,multi);renderDayTip(multi?null:days[0]);
   renderAlts(days);renderWaterSum(days);renderReport();renderIntake(days);
 }
 /* ---------- Für dein Ziel ---------- */
@@ -668,6 +670,54 @@ const IDEAS={protein:'Zum Beispiel 250 g Magerquark (ca. 30 g), 150 g Hähnchenb
 function goalSources(days,k){const m=new Map();days.forEach(d=>dayMeals(d).forEach(ml=>(ml.items||[]).forEach(it=>{const v=iv(it,k);if(v>0){const nm=it.name;m.set(nm,(m.get(nm)||0)+v)}})));
   const tot=[...m.values()].reduce((a,b)=>a+b,0)||1;return[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([nm,v])=>({nm,v:v/days.length,p:v/tot}))}
 let todOnly=false;const TOD_MSG='Heute zählt ab morgen mit. Den laufenden Tag siehst du unter Tag.';
+/* Tipp des Tages (regelbasiert, ohne Claude-Kosten): morgens Ausgleich zum Vortag, nach dem Mittagessen Ergänzung für den Rest des Tages, nach dem Abendessen bzw. für vergangene Tage ein Tipp für den nächsten Tag. Immer genau ein Hinweis, der wichtigste. */
+const FVL_GOAL=650;
+function dayFacts(d){const items=dayMeals(d).flatMap(m=>m.items||[]),food=items.filter(it=>it.unit!=='ml'),u=food.flatMap(units);
+  const t=sumItems(items),fv=u.reduce((s,x)=>s+(+x.amount||0)*(+x.fvl||0)/100,0)+items.filter(it=>it.unit==='ml').reduce((s,it)=>s+Math.min(150,(+it.amount||0)*(+it.fvl||0)/100),0);
+  const sw=u.filter(x=>(+(x.per100||{}).sugar||0)>=15).sort((a,b)=>iv(b,'sugar')-iv(a,'sugar'))[0];
+  const types=new Set(dayMeals(d).map(m=>m.type));return{t,fv,sw:sw?shortLabel(sw.name):'',types,n:items.length,water:wTot(d)}}
+function pickTip(F,T,frac,mode){const c=[],t=F.t,pc=v=>Math.round(v);
+  const fvS=1-F.fv/(FVL_GOAL*frac);if(fvS>.25)c.push([fvS*1.2,'veg']);
+  const fiS=1-t.fiber/(T.fiber*frac);if(fiS>.25)c.push([fiS*.9,'fiber']);
+  const prS=1-t.protein/(T.protein*frac);if(prS>.25)c.push([prS*.8,'protein']);
+  const suS=t.sugar/(T.sugar*Math.max(frac,.5))-1;if(suS>.15)c.push([suS*1.1+.2,'sugar']);
+  const sfS=t.satfat/(T.satfat*Math.max(frac,.5))-1;if(sfS>.2)c.push([sfS*.8,'satfat']);
+  const saS=t.salt/(T.salt*Math.max(frac,.5))-1;if(saS>.2)c.push([saS*.8,'salt']);
+  const kcS=t.kcal/(T.kcal*Math.max(frac,.5))-1;if(kcS>.12)c.push([kcS*1.1,'kcal']);
+  if(mode!=='rest'&&frac===1&&t.kcal<T.kcal*.7&&F.n>=3)c.push([(1-t.kcal/T.kcal)*.6,'low']);
+  const waS=1-F.water/(W_GOAL*frac);if(F.water>0&&waS>.3)c.push([waS*.7,'water']);
+  c.sort((a,b)=>b[0]-a[0]);return c[0]?c[0][1]:'ok'}
+const TIPS={
+  veg:{short:'Mehr Gemüse essen',past:F=>`Gestern gab es nur ${f(F.fv)} g Obst und Gemüse (gut sind etwa ${FVL_GOAL} g).`,rest:F=>`Bisher erst ${f(F.fv)} g Obst und Gemüse.`,
+    today:'Plane heute zu jeder Mahlzeit Gemüse oder Obst ein, z. B. Gurke oder Paprika zum Brot, Salat oder Gemüse zum Mittag und einen Apfel als Snack.',restA:'Mach das Abendessen zur Hälfte aus Gemüse, z. B. Ofengemüse, Gemüsepfanne oder ein großer Salat (200–300 g), und nimm Obst als Snack.',next:'Morgen zu jeder Mahlzeit Gemüse oder Obst einplanen, z. B. Rohkost zum Frühstück und Salat zum Mittag.'},
+  fiber:{short:'Vollkorn statt Weißmehl',past:F=>`Gestern waren es nur ${f(F.t.fiber)} g Ballaststoffe (Ziel 30 g).`,rest:F=>`Bisher ${f(F.t.fiber)} g Ballaststoffe.`,
+    today:'Setz heute auf Vollkorn: Haferflocken oder Vollkornbrot, dazu Hülsenfrüchte, Gemüse oder eine Handvoll Nüsse.',restA:'Zum Abendessen Vollkorn, Linsen, Bohnen oder viel Gemüse einplanen.',next:'Morgen Vollkorn statt Weißmehl und eine Portion Hülsenfrüchte einplanen.'},
+  protein:{short:'Eiweiß einplanen',past:F=>`Gestern gab es nur ${f(F.t.protein)} g Eiweiß.`,rest:F=>`Bisher ${f(F.t.protein)} g Eiweiß.`,
+    today:'Bau heute in jede Mahlzeit eine Eiweißquelle ein: Skyr, Quark, Eier, Hülsenfrüchte, Fisch oder Hähnchen.',restA:'Zum Abendessen eine gute Eiweißquelle wählen, z. B. Fisch, Hähnchen, Tofu, Linsen oder Quark.',next:'Morgen zu jeder Mahlzeit eine Eiweißquelle einplanen, z. B. Skyr, Eier oder Hülsenfrüchte.'},
+  sugar:{short:'Nüsse statt Süßes',past:F=>`Gestern war es mit ${f(F.t.sugar)} g Zucker zu viel Süßes${F.sw?' (vor allem '+F.sw+')':''}.`,rest:F=>`Mit ${f(F.t.sugar)} g Zucker ist das Süße für heute schon ausgeschöpft${F.sw?' (vor allem '+F.sw+')':''}.`,
+    today:'Wenn heute der Süßhunger kommt: lieber eine Handvoll Nüsse, Obst oder Naturjoghurt mit Beeren.',restA:'Für den Rest des Tages nichts Süßes mehr. Bei Lust auf einen Snack lieber eine Handvoll Nüsse oder Obst.',next:'Morgen Süßes durch Nüsse, Obst oder Naturjoghurt ersetzen.'},
+  satfat:{short:'Weniger Wurst, Käse',past:F=>`Gestern gab es viele gesättigte Fette (${f(F.t.satfat)} g).`,rest:F=>`Mit ${f(F.t.satfat)} g gesättigten Fetten bist du schon fast am Limit.`,
+    today:'Heute lieber mageres Fleisch oder Fisch, Raps- oder Olivenöl statt Butter, und weniger Käse und Wurst.',restA:'Zum Abendessen auf Käse, Wurst, Sahne und Butter verzichten, lieber Fisch, Gemüse und Olivenöl.',next:'Morgen Wurst, Käse und Butter sparsam einsetzen, lieber Öl, Fisch und Hülsenfrüchte.'},
+  salt:{short:'Weniger Salz heute',past:F=>`Gestern war es mit ${f(F.t.salt,1)} g Salz deutlich zu viel.`,rest:F=>`Mit ${f(F.t.salt,1)} g Salz ist das Tagesmaß schon fast erreicht.`,
+    today:'Heute auf Fertiggerichte, Wurst und salzige Snacks verzichten und mit Kräutern würzen.',restA:'Für den Rest des Tages salzarm essen: keine Wurst, Chips oder Fertigsaucen, lieber frisch gekocht mit Kräutern.',next:'Morgen weniger Wurst, Käse, Brot und Fertigprodukte, dafür frisch kochen und mit Kräutern würzen.'},
+  kcal:{short:'Kleinere Portionen heute',past:F=>`Gestern lagst du mit ${f(F.t.kcal)} kcal über deinem Ziel.`,rest:F=>`Mit ${f(F.t.kcal)} kcal bist du schon weit über dem Plan für den bisherigen Tag.`,
+    today:'Heute auf große Portionen und kalorienreiche Snacks achten, lieber viel Gemüse und Eiweiß, das sättigt mit wenig Kalorien.',restA:'Halte das Abendessen leicht, z. B. Gemüse mit Eiweiß wie Fisch, Hähnchen oder Tofu, und verzichte auf Snacks.',next:'Morgen auf Portionsgrößen achten und Gemüse als Sattmacher nutzen.'},
+  low:{short:'Regelmäßig satt essen',past:F=>`Gestern waren es nur ${f(F.t.kcal)} kcal, deutlich unter deinem Bedarf.`,rest:F=>'',
+    today:'Iss heute regelmäßig und ausreichend, z. B. drei Mahlzeiten plus einen nährstoffreichen Snack wie Nüsse oder Joghurt.',restA:'',next:'Morgen auf regelmäßige, ausreichend große Mahlzeiten achten.'},
+  water:{short:'Mehr Wasser trinken',past:F=>`Gestern hast du nur ${fL(F.water)} getrunken.`,rest:F=>`Bisher erst ${fL(F.water)} getrunken.`,
+    today:'Stell dir heute früh eine Flasche Wasser hin und trink zu jeder Mahlzeit ein großes Glas.',restA:'Trink bis zum Abend noch mindestens einen halben Liter Wasser oder ungesüßten Tee.',next:'Morgen gleich nach dem Aufstehen ein großes Glas Wasser und zu jeder Mahlzeit eins.'},
+  ok:{short:'Weiter so',past:F=>'Gestern war ein ausgewogener Tag.',rest:F=>'Bisher läuft der Tag ausgewogen.',today:'Weiter so: viel Gemüse, Vollkorn und Wasser halten das Niveau.',restA:'Ein Abendessen mit Gemüse und etwas Eiweiß rundet den Tag gut ab.',next:'Weiter so, morgen gern wieder viel Gemüse und Vollkorn.'}};
+/* Kurzfassung für die Morgen-Benachrichtigung: Ausgleich zum Vortag (etwa drei Worte) + ganzer Satz */
+function morningTip(d=ldToday()){const y=ymd(new Date(pd(d).getTime()-864e5)),FY=dayFacts(y);if(!FY.n)return{key:'veg',short:TIPS.veg.short,text:TIPS.veg.today};const k=pickTip(FY,targets(undefined,y).T,1,'past');return{key:k,short:TIPS[k].short,text:((k==='ok'?'':TIPS[k].past(FY)+' ')+TIPS[k].today).trim()}}
+function renderDayTip(d){const box=$('#dayTip');if(!d){box.hidden=true;return}const today=ldToday();let mode,F,T,head,txt,k;
+  if(d>today){box.hidden=true;return}
+  if(d<today){F=dayFacts(d);if(!F.n){box.hidden=true;return}T=targets(undefined,d).T;k=pickTip(F,T,1,'next');head='Für den nächsten Tag';txt=(k==='ok'?'':TIPS[k].past(F).replace(/^Gestern/,'An diesem Tag').replace(/^An diesem Tag war es/,'An diesem Tag war es')+' ')+TIPS[k].next}
+  else{F=dayFacts(d);T=targets(undefined,d).T;const ty=F.types,h=new Date().getHours();
+    if(ty.has('Abendessen')||h>=21){mode='next';k=pickTip(F,T,1,mode);head='Für morgen';txt=(k==='ok'?'':TIPS[k].past(F).replace(/^Gestern/,'Heute').replace('gab es nur','gab es heute nur')+' ')+TIPS[k].next}
+    else if(ty.has('Mittagessen')){mode='rest';const fr=.62;k=pickTip(F,T,fr,mode);if(k==='low')k='ok';head='Für den Rest des Tages';txt=TIPS[k].rest(F)+' '+TIPS[k].restA}
+    else{const y=ymd(new Date(pd(d).getTime()-864e5)),FY=dayFacts(y);if(FY.n){k=pickTip(FY,targets(undefined,y).T,1,'past');head='Ausgleich zu gestern';txt=(k==='ok'?'':TIPS[k].past(FY)+' ')+TIPS[k].today}
+      else{k='veg';head='Für heute';txt=TIPS.veg.today}}}
+  box.hidden=false;box.innerHTML=`<div class="tl">Tipp des Tages · ${esc(head)}</div><p>${esc(txt.trim())}</p>`}
 function renderGoal(logged,avg,T,running,n,multi){const box=$('#goalCard'),g=S.profile?.goal||'halten',set=GOALSETS[g]||GOALSETS.halten,N=k=>NUT.find(x=>x.k===k);
   if(!n){box.innerHTML=`<h2>Für dein Ziel</h2><p class="mut" style="margin:0">${todOnly?TOD_MSG:esc(GOALS[g]||'')+': Sobald du etwas einträgst, siehst du hier, wovon du mehr oder weniger brauchst.'}</p>`;return}
   /* kurze Einschätzung: größte Lücke und größtes Zuviel */
