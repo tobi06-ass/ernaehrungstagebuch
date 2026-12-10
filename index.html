@@ -2170,6 +2170,7 @@ const NT_DEF={on:false,
   meals:{on:true,miss:true,t:{'Frühstück':'08:00','Mittagessen':'12:30','Abendessen':'18:30','Snack':''},ns:{'Frühstück':'15:00','Mittagessen':'21:00','Abendessen':'03:00','Snack':''}},
   drink:{on:true,goal:true,every:2,from:'09:00',to:'21:00',nsFrom:'15:00',nsTo:'07:00'},
   weigh:{on:true,t:'07:30',ns:'14:30'},
+  tip:{on:true,t:'08:00',ns:'14:30'},
   report:{on:true,t:'10:00',done:true},
   upd:{on:true},
   backup:{on:true,days:7,t:'19:00'},
@@ -2199,6 +2200,8 @@ function ntPlan(){const n=ntCfg();if(!n.on||!S.profile)return[];const now=Date.n
     if(n.weigh.on){const rh=S.profile.wRem||'taeglich',m=ntHm(ns?n.weigh.ns:n.weigh.t);if(rh!=='aus'&&m!=null){const t=ntAtMin(day,m),ld=ldOf(t),last=[...S.weights].sort((x,y)=>x.date<y.date?1:-1)[0];
       const due=rh==='woechentlich'?(!last||(pd(ld)-pd(last.date))/864e5>=7):!(last&&last.date===ld);
       if(due&&!(rh==='woechentlich'&&out.some(x=>x.tag==='weigh')))add(t,'Zeit zum Wiegen','Trag dein Gewicht ein, am besten vor dem ersten Essen.','weigh','gewicht')}}
+    /* Tipp des Tages: beruht auf dem Vortag, daher nur planen, wenn der Vortag schon (teilweise) erfasst ist */
+    if(n.tip.on&&typeof morningTip==='function'){const m=ntHm(ns?n.tip.ns:n.tip.t);if(m!=null){const t=ntAtMin(day,m),ld=ldOf(t);if(ld<=ymd(addD(pd(td),1))){try{const tp=morningTip(ld);if(tp&&tp.short)add(t,tp.short,tp.text||'','tip','heute')}catch(e){}}}}
     if(n.report.on&&day.getDay()===0){const m=ntHm(n.report.t);if(m!=null){const t=ntAtMin(day,m),ws=ymd(addD(day,-7));
       if(!(S.reports||[]).some(r=>r.id==='r-'+ws))add(t,'Dein Wochenbericht wartet','Öffne die Übersicht, dann wird dein Bericht für letzte Woche erstellt.','report','heute')}}
 }
@@ -2229,7 +2232,7 @@ async function ntSync(force,ask){if(ntBusy){ntAgain=true;return}ntBusy=true;try{
   finally{ntBusy=false;if(ntAgain){ntAgain=false;setTimeout(()=>ntSync(),500)}}}
 let ntT;function ntSoon(){clearTimeout(ntT);ntT=setTimeout(()=>ntSync().catch(()=>{}),2500)}
 /* Einstellungen */
-const ntDesc=()=>{const n=ntCfg();if(!n.on)return'Aus';const L=[n.drink.on&&'Trinken',n.meals.on&&'Mahlzeiten',n.report.on&&'Wochenbericht',n.weigh.on&&'Wiegen',n.backup.on&&'Sicherung'].filter(Boolean);return L.length?'An · '+L.join(', '):'An, aber alle Arten aus'};
+const ntDesc=()=>{const n=ntCfg();if(!n.on)return'Aus';const L=[n.drink.on&&'Trinken',n.meals.on&&'Mahlzeiten',n.tip.on&&'Tipp des Tages',n.report.on&&'Wochenbericht',n.weigh.on&&'Wiegen',n.backup.on&&'Sicherung'].filter(Boolean);return L.length?'An · '+L.join(', '):'An, aber alle Arten aus'};
 EXTRA_SETTINGS.unshift({id:'notify',ic:'bell',t:'Benachrichtigungen',d:ntDesc,k:'benachrichtigung erinnerung push trinken wasser mahlzeit eintragen wochenbericht wiegen sicherung ruhezeit uhrzeit nachtschicht update version',go:()=>openNotify()});
 (()=>{const st=document.createElement('style');st.textContent=`.ntw{display:grid;gap:10px}.ntw .mi{border:1.5px solid var(--line)}.ntw .mi.on{border-color:var(--g)}.ntw .ntsub{display:grid;gap:10px;padding:2px 14px 14px;margin-top:-8px;border:1.5px solid var(--g);border-top:0;border-radius:0 0 8px 8px}.ntw .mi.on.open{border-radius:8px 8px 0 0;border-bottom:0}
 .ntw .ntr{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ntw .ntr>span{flex:1;min-width:110px}.ntw input[type=time]{width:auto;min-width:118px}.ntw select{width:auto}.ntw .ntr .sw{cursor:pointer}.ntw h3{margin:8px 0 0;font-size:15px}.ntw .stseg{margin-top:0}.ntw .ntmode{border:1.5px solid var(--line);border-radius:8px;padding:12px 14px;display:grid;gap:8px}`;document.head.append(st)})();
@@ -2240,12 +2243,13 @@ function openNotify(msg){const n=ntCfg(),c=cfg(),perm=ntCan()?Notification.permi
   const bx=(k,on,t)=>`<div class="ntr"><span>${t}</span><i class="sw${on?' on':''}" data-ntb="${k}" role="switch" aria-checked="${on}" aria-label="${esc(t)}"></i></div>`;
   const rh=S.profile?.wRem||'taeglich',mk=N?'ns':'t',df=N?'nsFrom':'from',dt=N?'nsTo':'to';
   const modeBox=`<div class="ntmode"><b>Zeiten für</b><div class="stseg" role="group" aria-label="Zeiten für">${[['day','Tag'],['ns','Nachtschicht']].map(([v,l])=>`<button data-ntmode="${v}" aria-pressed="${ntMode===v}">${l}</button>`).join('')}</div>
-    <small class="mut">Gerade aktiv: ${nsOn()?'Nachtschicht':'Tag'}. ${N?'Diese Zeiten gelten, solange die Nachtschicht an ist':'Diese Zeiten gelten, solange die Nachtschicht aus ist'} (Mahlzeiten, Trinken, Wiegen, Ruhezeit).</small></div>`;
+    <small class="mut">Gerade aktiv: ${nsOn()?'Nachtschicht':'Tag'}. ${N?'Diese Zeiten gelten, solange die Nachtschicht an ist':'Diese Zeiten gelten, solange die Nachtschicht aus ist'} (Mahlzeiten, Trinken, Tipp, Wiegen, Ruhezeit).</small></div>`;
   const parts=n.on?[modeBox,
     sw('meals',n.meals.on,'Mahlzeiten eintragen',MEALS.map(t=>`<div class="ntr"><span>${t}</span>${tm('meals.'+mk+'.'+t,n.meals[mk][t])}<i class="sw${n.meals[mk][t]?' on':''}" data-ntm="${mk}.${t}" role="switch" aria-checked="${!!n.meals[mk][t]}" aria-label="${t}"></i></div>`).join('')+bx('meals.miss',n.meals.miss,'Nur wenn noch nichts eingetragen ist'),'pot'),
     sw('drink',n.drink.on,'Trinken',`<div class="ntr"><span>Alle</span><select data-ntv="drink.every">${[[1,'1 Stunde'],[1.5,'1,5 Stunden'],[2,'2 Stunden'],[3,'3 Stunden'],[4,'4 Stunden']].map(([v,l])=>`<option value="${v}"${+n.drink.every===v?' selected':''}>${l}</option>`).join('')}</select></div>
       <div class="ntr"><span>Von</span>${tm('drink.'+df,n.drink[df])}</div><div class="ntr"><span>Bis</span>${tm('drink.'+dt,n.drink[dt])}</div>
       ${bx('drink.goal',n.drink.goal,'Aufhören, wenn '+fL(W_GOAL)+' erreicht sind')}<small class="mut">Kommt nicht, wenn du seit der letzten Erinnerungszeit schon etwas getrunken und eingetragen hast.</small>`,'drop'),
+    sw('tip',n.tip.on,'Tipp des Tages',`<div class="ntr"><span>Um</span>${tm('tip.'+(N?'ns':'t'),N?n.tip.ns:n.tip.t)}</div><small class="mut">Ein kurzer Tipp, passend zu dem, was du am Vortag gegessen hast.</small>`,'sun'),
     sw('weigh',n.weigh.on,'Wiegen',rh==='aus'?`<small class="mut">Die Wiege-Erinnerung ist unter Profil &amp; Ziele ausgeschaltet. Stell sie dort auf täglich oder wöchentlich.</small>`:`<div class="ntr"><span>Um</span>${tm('weigh.'+(N?'ns':'t'),N?n.weigh.ns:n.weigh.t)}</div><small class="mut">${rh==='woechentlich'?'Wöchentlich':'Täglich'}, wie unter Profil &amp; Ziele eingestellt. Kommt nicht, wenn du schon gewogen hast.</small>`,'scale'),
     sw('quiet',n.quiet.on,'Ruhezeit',`<div class="ntr"><span>Von</span>${tm('quiet.'+df,n.quiet[df])}</div><div class="ntr"><span>Bis</span>${tm('quiet.'+dt,n.quiet[dt])}</div><small class="mut">In dieser Zeit kommt gar nichts${N?', zum Beispiel während du nach der Nachtschicht schläfst':''}.</small>`,'moon'),
     `<h3>Immer gleich</h3>`,
