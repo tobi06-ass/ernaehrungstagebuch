@@ -956,7 +956,7 @@ function renderCal(){const y=calM.getFullYear(),mo=calM.getMonth(),n=new Date(y,
 function calPreview(d){const sc=dayScoreOf(d),dt=pd(d),{T}=targets(undefined,d),run=d===ldToday();
   const head=`<div class="pvh"><b>${DN[dt.getDay()]}, ${dt.getDate()}. ${MN[dt.getMonth()]}</b>${sc!=null?`<span class="pvs" style="background:${SCOL[sBand(sc)]};color:${sBand(sc)===0||sBand(sc)===4?'#fff':'#16261d'}">${Math.round(sc)}</span>`:''}</div>`;
   if(sc==null)return`<div class="calpv">${head}<p class="mut" style="margin:6px 0 0">An diesem Tag ist nichts eingetragen.</p></div>`;
-  const t=dayTot(d),ms=dayMeals(d),wt=(S.water||[]).filter(w=>w.date===d).reduce((a,w)=>a+(+w.ml||0),0);
+  const t=dayTot(d),ms=dayMeals(d),wt=wTot(d);
   return`<div class="calpv">${head}<div class="small" style="margin-top:2px"><b>${verdict(sc)}</b>${run?' · Tag läuft noch':''}</div>
    <div class="small mut" style="margin-top:6px">${f(t.kcal)} von ${f(T.kcal)} kcal · Eiweiß ${f(t.protein)} g · Ballaststoffe ${f(t.fiber)} g${wt?' · Wasser '+f(wt/1000,1)+' L':''}</div>
    <ul class="small">${ms.map(m=>`<li><b>${esc(m.type)}:</b> ${esc((m.items||[]).map(i=>i.name).join(', '))}</li>`).join('')}</ul>
