@@ -715,14 +715,21 @@ Antworte NUR mit JSON: {"tips":[{"nr":1,"alternatives":["",""]}]}`,{modelTier:'d
 /* Wasser: Ziel nach DGE etwa 1,5 Liter Trinkwasser bzw. Getränke pro Tag */
 const W_GOAL=1500;
 const fL=ml=>ml>=1000?f(ml/1000,2)+' L':f(ml)+' ml';
-const wTot=dd=>S.water.filter(w=>w.date===dd).reduce((s,w)=>s+w.ml,0);
+/* Trinkmenge: Wasser-Einträge + wasser-äquivalente Menge aus Getränken.
+   Nur der Wasseranteil zählt (ohne Zucker, Eiweiß, Fett usw.). Alkohol treibt Wasser aus: etwa 10 ml zusätzlicher Harn je Gramm Alkohol (Hobson & Maughan 2010), daher Abzug, nie unter 0.
+   Koffein in üblichen Mengen (Kaffee, Tee) wirkt kaum entwässernd und wird nicht abgezogen (Maughan et al. 2016, Hydrationsindex). */
+const fluidFrac=it=>{const p=it.per100||{},w=+p.water||0;if(w>0)return Math.min(1,w/100);return Math.max(0,Math.min(1,(100-(+p.protein||0)-(+p.fat||0)-(+p.carbs||0)-(+p.fiber||0)-(+p.alcohol||0))/100))};
+const drinkFluid=it=>{const ml=+it.amount||0;return Math.max(0,ml*fluidFrac(it)-ml*(+(it.per100||{}).alcohol||0)/100*10)};
+const drinkMl=dd=>dayMeals(dd).flatMap(m=>m.items||[]).filter(it=>it.unit==='ml').reduce((s,it)=>s+drinkFluid(it),0);
+const wOwn=dd=>S.water.filter(w=>w.date===dd).reduce((s,w)=>s+w.ml,0);
+const wTot=dd=>Math.round(wOwn(dd)+drinkMl(dd));
 function renderIntake(days){const el=$('#intakeCard'),l=(S.intake||[]).filter(x=>days.includes(x.date)).sort((a,b)=>b.ts-a.ts);el.hidden=!l.length;if(!l.length)return;
   const sp=l.filter(x=>x.kind==='supp'),md=l.filter(x=>x.kind==='med'),w=[...new Set(days.flatMap(d=>ulWarn(d).map(t=>(days.length>1?fmtD(d)+': ':'')+t)))];
   el.innerHTML=`<h2>Ergänzungen &amp; Medikamente</h2>${w.length?`<div class="warnbox small" style="margin:0 0 10px">Über der sicheren Höchstmenge: ${w.map(esc).join('; ')}</div>`:''}
    ${sp.length?`<h3 style="margin:0 0 6px;font-size:15px">Nahrungsergänzung</h3><div class="ilist">${sp.map(x=>intakeRow(x,days.length>1)).join('')}</div>`:''}
    ${md.length?`<h3 style="margin:${sp.length?'14px':'0'} 0 6px;font-size:15px">Medikamente</h3><div class="ilist">${md.map(x=>intakeRow(x,days.length>1)).join('')}</div>`:''}`}
 function renderWaterSum(days){const today=ldToday();
-  if(days.length===1){const t=wTot(days[0]);$('#waterSum').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Wasser</h2><span class="small mut">Ziel mind. 1,5 L</span></div><div class="big" style="margin-top:6px">${fL(t)} <small>/ 1,5 L</small></div><div class="wbar"><i style="width:${Math.min(100,t/W_GOAL*100).toFixed(1)}%"></i></div>`;return}
+  if(days.length===1){const t=wTot(days[0]);$('#waterSum').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Wasser</h2><span class="small mut">Ziel mind. 1,5 L</span></div><div class="big" style="margin-top:6px">${fL(t)} <small>/ 1,5 L</small></div><div class="wbar"><i style="width:${Math.min(100,t/W_GOAL*100).toFixed(1)}%"></i></div>${(dm=>dm>=10?`<div class="small mut" style="margin-top:6px">davon ${fL(Math.round(dm))} aus Getränken</div>`:'')(drinkMl(days[0]))}`;return}
   const v=days.filter(x=>x<today),vals=v.map(wTot),n=vals.filter(x=>x>0).length,avg=n?vals.reduce((a,b)=>a+b,0)/n:0,ok=vals.filter(x=>x>=W_GOAL).length;
   $('#waterSum').innerHTML=`<h2>Wasser</h2><div class="big">${fL(avg)} <small>Ø pro Tag</small></div><div class="wbar"><i style="width:${Math.min(100,avg/W_GOAL*100).toFixed(1)}%"></i></div><p class="small mut" style="margin:8px 0 0">An ${ok} von ${v.length} abgeschlossenen Tagen mindestens 1,5 L getrunken (Empfehlung der DGE).</p>`}
 /* ---------- Schritte (abgeschaltet, Tobi 09.12.; Daten bleiben erhalten) ---------- */
@@ -748,6 +755,7 @@ function renderWaterDay(d){const t=wTot(d),l0=S.water.filter(w=>w.date===d).sort
   clearTimeout(wTimer);if(last)wTimer=setTimeout(()=>{if($('#waterCard').isConnected&&!$('#v-tagebuch').hidden)renderWaterDay(d)},300e3-age+500);
   $('#waterCard').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Wasser</h2><span class="small mut">Ziel mind. 1,5 L</span></div>
    <div class="big" style="margin-top:6px">${fL(t)} <small>/ 1,5 L</small></div><div class="wbar"><i style="width:${Math.min(100,t/W_GOAL*100).toFixed(1)}%"></i></div>
+   ${(dm=>dm>=10?`<div class="small mut" style="margin-top:6px">davon ${fL(Math.round(dm))} aus Getränken</div>`:'')(drinkMl(d))}
    <div class="row" style="margin-top:12px">${[300,1000,1500].map(ml=>`<button class="wbtn" data-ml="${ml}">+ ${fL(ml)}</button>`).join('')}<button class="wbtn" data-ml="custom">+ Eigene Menge</button>${last?`<button class="ghost small" data-wundo="${esc(last.id)}" style="border:0;color:var(--mut)">Rückgängig</button>`:''}</div>`;
 }
 async function addWater(ml){const d=ymd(anchor),now=new Date(),dt=pd(d);if(d>ldToday()){toast('Für künftige Tage kann nichts eingetragen werden');return}if(d===ldToday())dt.setTime(now.getTime());else dt.setHours(12,0);
