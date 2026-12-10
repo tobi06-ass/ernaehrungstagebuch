@@ -2139,7 +2139,7 @@ function ntPlan(){const n=ntCfg();if(!n.on||!S.profile)return[];const now=Date.n
       add(t,type==='Snack'?'Zeit für einen Snack?':'Zeit fürs '+type,'Trag ein, was du '+(type==='Snack'?'zwischendurch':'zum '+type)+' gegessen hast.','m-'+type,'tagebuch')}
     if(n.drink.on){let a=ntHm(ns?n.drink.nsFrom:n.drink.from),b=ntHm(ns?n.drink.nsTo:n.drink.to);const st=Math.round((+n.drink.every||2)*60);
       if(a!=null&&b!=null&&st>=30){if(b<=a)b+=1440;for(let m=a;m<=b;m+=st){const t=ntAtMin(day,m),ld=ldOf(t);let body='Zeit für ein Glas Wasser.';
-        if(ld===td){const tot=wTot(ld);if(n.drink.goal&&tot>=W_GOAL)continue;const last=Math.max(0,...S.water.filter(w=>w.date===ld).map(w=>w.c||w.ts||0));if(last&&t-last<st*60e3)continue;if(tot)body=`Heute bisher ${fL(tot)} von ${fL(W_GOAL)}.`}
+        if(ld===td){const tot=wTot(ld);if(n.drink.goal&&tot>=W_GOAL)continue;const last=Math.max(0,...S.water.filter(w=>w.date===ld).map(w=>w.c||w.ts||0),...dayMeals(ld).filter(m=>(m.items||[]).some(it=>it.unit==='ml')).map(m=>m.ts||0));if(last&&t-last<st*60e3)continue;if(tot)body=`Heute bisher ${fL(tot)} von ${fL(W_GOAL)}.`}
         add(t,'Trinken nicht vergessen',body,'drink','tagebuch')}}}
     if(n.weigh.on){const rh=S.profile.wRem||'taeglich',m=ntHm(ns?n.weigh.ns:n.weigh.t);if(rh!=='aus'&&m!=null){const t=ntAtMin(day,m),ld=ldOf(t),last=[...S.weights].sort((x,y)=>x.date<y.date?1:-1)[0];
       const due=rh==='woechentlich'?(!last||(pd(ld)-pd(last.date))/864e5>=7):!(last&&last.date===ld);
