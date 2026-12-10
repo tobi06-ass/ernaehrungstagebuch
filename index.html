@@ -1107,7 +1107,7 @@ function normItem(x){
   const parts=(Array.isArray(x?.components)?x.components:[]).slice(0,25).map(c=>({name:String(c?.name||'').slice(0,80),amount:num(c?.amount),unit:c?.unit==='ml'?'ml':'g',per100:normPer(c?.per100),fvl:Math.min(100,num(c?.fvl)),nova:Math.min(4,Math.round(num(c?.nova))),...catRef(c)})).filter(c=>c.name&&c.amount);
   let per100=normPer(x?.per100),amount=num(x?.amount),uq='';
   const ux=String(x?.unit||'g').trim().toLowerCase();if(ux&&ux!=='g'&&ux!=='ml'&&ux!=='gramm'){uq=`Claude nannte „${f(amount,1)} ${String(x.unit).slice(0,20)}“. Bitte die Menge in ${/l$/.test(ux)?'ml':'g'} prüfen.`;amount=0}
-  if(parts.length>1){const tot=parts.reduce((s,c)=>s+c.amount,0);per100=aggPer(parts);if(!amount)amount=tot}
+  if(parts.length>1){const tot=parts.reduce((s,c)=>s+c.amount,0);per100=aggPer(parts);amount=tot}
   const iss=parts.map(c=>realIssue(c.per100,c.name)).find(Boolean)||perIssue(per100,String(x?.name||''));if(iss)uq=(uq?uq+' ':'')+iss+' Bitte Werte prüfen.';
   return{dish:String(x?.dish||'').slice(0,120),name:String(x?.name||'Unbekanntes Lebensmittel').slice(0,120),brand:String(x?.brand||'').slice(0,80),source:String(x?.source||'Schätzung').slice(0,60),confidence:uq?Math.min(.3,cl(+x?.confidence||0)):cl(+x?.confidence||0),amount:amount||100,unit:x?.unit==='ml'||/^(l|liter|cl|dl)$/.test(ux)?'ml':'g',hint:(uq||String(x?.portion_hint||'')).slice(0,140),alts:Array.isArray(x?.alternatives)?x.alternatives.slice(0,3).map(a=>String(a).slice(0,80)):[],q:String(x?.question||'').slice(0,300),seen:String(x?.read_from_image||'').slice(0,500),per100,parts:parts.length>1?parts:[],...(parts.length>1?{}:{fvl:Math.min(100,num(x?.fvl)),nova:Math.min(4,Math.round(num(x?.nova))),...catRef(parts.length===1?{...x,...parts[0]}:x)})}}
 function catRef(x){const o={},c=CATMAP[String(x?.cat||x?.category||'').toLowerCase()];if(c)o.cat=c;const r=numS(x?.ref);if(r>0&&r<=5000)o.ref=r;return o}
@@ -1232,10 +1232,36 @@ $('#draft').addEventListener('click',async e=>{const b=e.target.closest('button[
   if(a==='save')saveMeal();
   if(a==='alt'||a==='fix'){const it=draft[i],q=a==='alt'?it.alts[+b.dataset.j]:card.querySelector('[data-f=fix]').value.trim();if(!q)return;
     busy(b,'…');
-    try{const rr=await recognize(a==='alt'?`Genau dieses Produkt bzw. Gericht: ${q}. Gegessene Menge: ${f(it.amount)} ${it.unit}. Gib nur diesen einen Eintrag zurück.`:`Bisher erkannt: ${it.name}${it.brand?' ('+it.brand+')':''}, ${f(it.amount)} ${it.unit}. Korrektur der Person: ${q}. Gib nur den korrigierten Eintrag zurück.`,[]);
+    try{if(a==='fix'){const lf=localFix(it,q);if(lf){draft[i]=lf.it;renderDraft();toast(lf.msg);return}}
+      const comp=a==='fix'&&it.parts&&it.parts.length?`\nBestandteile bisher (Menge im Gericht): ${it.parts.map(c=>`${c.name} ${f(c.amount*(it.amount/(it.pw||partsTot(it)||1)),0)} ${c.unit||'g'}`).join('; ')}.`:'';
+      const rr=await recognize(a==='alt'?`Genau dieses Produkt bzw. Gericht: ${q}. Gegessene Menge: ${f(it.amount)} ${it.unit}. Gib nur diesen einen Eintrag zurück.`:`KORREKTUR EINES BESTEHENDEN EINTRAGS.\nBisher erkannt: ${it.name}${it.brand?' ('+it.brand+')':''}, insgesamt ${f(it.amount)} ${it.unit}.${comp}\nKorrektur der Person: ${q}\nRegeln: Wende NUR diese Korrektur an und übernimm alles andere unverändert (gleiche Bestandteile, gleiche Mengen, gleiche Nährwerte). „weniger“, „mehr“, „halb“, „doppelt“ beziehen sich auf die bisherigen Mengen oben: „50 g weniger X“ heißt bisherige Menge von X minus 50 g. Gib genau EINEN Eintrag zurück, bei mehreren Bestandteilen mit allen Bestandteilen in components und amount = Summe.`,[]);
       if(!rr.length){draft.splice(i,1);draftIn.push(...rr.intake);renderDraft();toast(rr.intake.length===1?'Als Nahrungsergänzung bzw. Medikament übernommen':'Als Nahrungsergänzungen übernommen');return}
-      const n=rr[0];if(a==='alt')n.amount=it.amount;delete n.dish;draft[i]=n;if(rr.intake.length)draftIn.push(...rr.intake);renderDraft()}catch(err){toast(aiErr(err));unbusy(b)}}
+      let n=rr.length>1&&a==='fix'?makeDish(it.name,rr.map(x=>{const{dish,...r}=x;return r})):rr[0];if(a==='alt')n.amount=it.amount;delete n.dish;
+      if(a==='fix'){const dir=/\b(weniger|ohne|kein|keine|weg|raus|halb|hälfte|nur)\b/i.test(q)?-1:/\b(mehr|zusätzlich|extra|doppelt|noch)\b/i.test(q)?1:0,k0=iv(it,'kcal'),k1=iv(n,'kcal');
+        if(dir&&(k1-k0)*dir<-5){toast(`Achtung: Nach der Korrektur sind es ${f(k1)} statt ${f(k0)} kcal, das passt nicht zu „${q.slice(0,40)}“. Bitte Menge prüfen.`)}}
+      draft[i]=n;if(rr.intake.length)draftIn.push(...rr.intake);renderDraft()}catch(err){toast(aiErr(err));unbusy(b)}}
 });
+/* Einfache Mengen-Korrekturen direkt ausführen (ohne Claude): „50 g weniger Pommes“, „100 g Pommes“, „Pommes nur 100 g“, „ohne Kräuterbutter“, „halbe Portion Pommes“ */
+function localFix(it,q){if(it.pw)return null;const cl0=clean(it),ps=cl0.parts||[],fac=ps.length?it.amount/(partsTot(it)||1):1,msgs=[];
+  ps.forEach(c=>c.amount=c.amount*fac);
+  const stem=w=>w.toLowerCase().normalize('NFC').replace(/[^a-zäöüß0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+  const find=t=>{t=stem(t).replace(/^(der|die|das|den|dem|vom|von|an|bei|beim|mit)\s+/,'');if(!t)return ps.length?null:{whole:true};
+    if(!ps.length)return stem(it.name).includes(t.slice(0,5))||t.includes(stem(it.name).split(' ')[0].slice(0,5))?{whole:true}:null;
+    const hits=ps.filter(c=>{const n=stem(c.name);return n.includes(t)||t.includes(n.split(' ')[0])||t.split(' ').some(w=>w.length>=4&&n.includes(w.slice(0,Math.max(4,w.length-2))))});return hits.length===1?{c:hits[0]}:null};
+  const amt=x=>x.whole?it.amount:x.c.amount,setA=(x,v,lbl)=>{v=Math.max(0,Math.round(v*10)/10);const old=amt(x);if(x.whole){cl0.amount=v}else x.c.amount=v;msgs.push(`${lbl}: ${f(old)} → ${f(v)} ${x.whole?it.unit||'g':x.c.unit||'g'}`)};
+  const clauses=q.split(/\s*(?:,|;|\bund\b|\bsowie\b)\s*/i).map(x=>x.trim()).filter(Boolean);if(!clauses.length)return null;
+  for(const cq of clauses){const z=cq.replace(/(\d),(\d)/g,'$1.$2');let m,x;
+    const lbl=x=>x.whole?it.name:x.c.name;
+    if((m=z.match(/^(?:nur\s+|eher\s+|ca\.?\s+|etwa\s+)?(\d+(?:\.\d+)?)\s*(?:g|gramm|ml)\s+(weniger|mehr)\s*(.*)$/i))&&(x=find(m[3]))){const d=+m[1]*(m[2].toLowerCase()==='weniger'?-1:1);setA(x,amt(x)+d,lbl(x));continue}
+    if((m=z.match(/^(weniger|mehr)\s+(.+?)\s*[:(]?\s*(\d+(?:\.\d+)?)\s*(?:g|gramm|ml)\)?$/i))&&(x=find(m[2]))){const d=+m[3]*(m[1].toLowerCase()==='weniger'?-1:1);setA(x,amt(x)+d,lbl(x));continue}
+    if((m=z.match(/^(?:es waren\s+|waren\s+|nur\s+|eigentlich\s+)?(\d+(?:\.\d+)?)\s*(?:g|gramm|ml)\s+(.+)$/i))&&(x=find(m[2]))){setA(x,+m[1],lbl(x));continue}
+    if((m=z.match(/^(.+?)\s+(?:nur\s+|waren\s+|war\s+|sind\s+|ist\s+|eher\s+|=\s*)?(?:nur\s+)?(\d+(?:\.\d+)?)\s*(?:g|gramm|ml)$/i))&&(x=find(m[1]))){setA(x,+m[2],lbl(x));continue}
+    if((m=z.match(/^(?:ohne|keine?n?|kein)\s+(.+)$/i))&&(x=find(m[1]))&&!x.whole){x.c.amount=0;msgs.push(`${x.c.name} entfernt`);continue}
+    if((m=z.match(/^(.+?)\s+(?:weg|raus|weglassen|entfernen|nicht gegessen)$/i))&&(x=find(m[1]))&&!x.whole){x.c.amount=0;msgs.push(`${x.c.name} entfernt`);continue}
+    if((m=z.match(/^(?:nur\s+)?(?:die\s+)?(halbe?n?|hälfte|doppelte?n?|doppelt)\s+(?:portion\s+|menge\s+)?(?:an\s+|von\s+|der\s+)?(.*)$/i))&&(x=find(m[2]))){const k=/doppel/i.test(m[1])?2:.5;setA(x,amt(x)*k,lbl(x));continue}
+    return null}
+  if(ps.length){cl0.parts=ps.filter(c=>c.amount>0);if(!cl0.parts.length)return null;cl0.amount=Math.round(partsTot(cl0)*10)/10;cl0.per100=aggPer(cl0.parts);if(cl0.parts.length===1){const c=cl0.parts[0];cl0.per100={...c.per100};cl0.parts=[]}}
+  if(!(cl0.amount>0))return null;return{it:cl0,msg:msgs.join(' · ')}}
 async function saveMeal(sure){if(!draft.length&&!draftIn.length)return;
   const big=draft.filter(it=>it.amount>3000);if(big.length&&!sure){openDlg(`<h2 id="dlgT" style="margin-top:0">Stimmt das?</h2><p>${big.map(it=>`<b>${esc(it.name)}</b>: ${f(it.amount)} ${esc(it.unit||'g')} (${f(iv(it,'kcal'))} kcal)`).join('<br>')}</p><p class="small mut">Das ist ungewöhnlich viel für ein Gericht.</p>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="ghost" data-a="n">Korrigieren</button><button class="pri" data-a="y">Ja, speichern</button></div>`);
