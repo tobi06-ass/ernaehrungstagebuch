@@ -158,7 +158,7 @@ label>input,label>select,label>textarea{margin-top:5px;font-weight:400;color:var
 .figs b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
 .figs span{font-size:13px;color:var(--mut)}
 .pills{display:flex;flex-wrap:wrap;gap:8px}
-.pill{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:6px;font-size:14px;font-weight:600;background:var(--soft)}
+.pill{border:0;font-family:inherit;color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:6px;font-size:14px;font-weight:600;background:var(--soft)}
 .pill::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--g)}
 .pill.over,.pill.mid{background:var(--as)}.pill.over::before,.pill.mid::before{background:var(--a)}
 .pill.heavy,.pill.low{background:var(--rs)}.pill.heavy::before,.pill.low::before{background:var(--r)}
@@ -232,7 +232,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .drop input{position:absolute;opacity:0;width:1px;height:1px}
 .drops{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .dcard{border:1.5px solid var(--line);border-radius:8px;padding:16px;margin-top:12px}
-.dcard .nm{font-size:18px;font-weight:700}
+.dcard .nm{font-size:18px;font-weight:700}.dcard .nm .conf{display:inline-block;vertical-align:3px;margin-left:4px;white-space:nowrap;font-size:12px;padding:2px 8px}
 .q{background:var(--as);border-radius:6px;padding:8px 12px;font-size:15px}
 .ibtn{min-height:40px;width:40px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:transparent;color:var(--mut);flex:none}.ibtn svg{width:21px;height:21px}.ibtn:hover,.ibtn:active{color:var(--r);background:var(--soft,transparent)}.dhd{display:flex;gap:4px;align-items:center;flex:none;margin:-6px -8px 0 0}
 .ig{display:flex;align-items:stretch;margin-top:10px}.ig input{flex:1 1 auto;min-width:0;border-radius:6px 0 0 6px;border-right:0}.ig button{flex:none;border-radius:0 6px 6px 0;white-space:nowrap;padding:9px 16px}.ig:focus-within input,.ig:focus-within button{border-color:var(--g)}
@@ -273,6 +273,7 @@ footer{color:var(--mut);font-size:13px;padding:10px 0 30px}
 .shead .sub{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:4px}/* Kein Markieren, keine Kopier- oder Google-Vorschläge außerhalb von Eingabefeldern */
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 .tipd{border-left:4px solid var(--g,#1f9d63)}.tipd .tl{font-size:12px;font-weight:700;letter-spacing:.02em;color:var(--g,#1f9d63);text-transform:uppercase}.tipd p{margin:6px 0 0;font-size:16px;line-height:1.45}
+.nr[data-nk]{cursor:pointer}.ndl{margin:8px 0 0;display:grid;gap:8px}.ndr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline}.ndr .nb{grid-column:1/-1;height:6px;border-radius:3px;background:var(--soft);overflow:hidden}.ndr .nb i{display:block;height:100%;background:var(--g,#1f9d63)}.ndr.bad .nb i{background:#d9822b}.ndr small{color:var(--mut)}.ndm{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 </style>
 </head>
 <body>
@@ -652,10 +653,11 @@ function renderHeute(){
     const ps=keys.map(k=>{const x=N(k),p=avg[k]/T[k];let[c,l]=status(x,avg[k],T[k]);if(running&&(c==='low'||c==='mid')){c='ref';l='bisher'}return{x,c,l,p}});
     const mc=MICRO.reduce((s,k)=>s+cl(avg[k]/T[k]),0)/MICRO.length,mcC=running?'ref':mc>=.9?'ok':mc>=.6?'mid':'low';
     ps.push({x:{n:'Vitamine & Mineralstoffe'},c:mcC,l:running?'bisher':mc>=.9?'gut gedeckt':mc>=.6?'teilweise gedeckt':'zu wenig',p:mc});
-    $('#glance').innerHTML=ps.sort((a,b)=>order[a.c]-order[b.c]).map(a=>`<span class="pill ${a.c}">${a.x.n.replace('davon ','')}: ${f(a.p*100)} % · ${a.l}</span>`).join('');}
+    $('#glance').innerHTML=ps.sort((a,b)=>order[a.c]-order[b.c]).map(a=>`<button type="button" class="pill ${a.c}" data-nk="${a.x.k||'micro'}">${a.x.n.replace('davon ','')}: ${f(a.p*100)} % · ${a.l} <span aria-hidden="true">›</span></button>`).join('');}
+  ndDays=logged;
   $('#ntab').innerHTML=NUT.map(x=>{const v=avg[x.k],t=T[x.k],[c,l]=status(x,v,t,running),p=t?v/t:0,sub=SUB.includes(x.k);
     const info=[(multi?'Ø pro Tag · ':'')+'Richtwert '+(x.t==='max'?'max. ':x.t==='min'?'mind. ':'')+f(t,x.d)+' '+x.u,multi?'Summe '+f(sum[x.k],x.d)+' '+x.u:'',sup[x.k]>0?'davon '+f(sup[x.k],x.d||1)+' '+x.u+' aus Ergänzungen':'',n&&l?l:''].filter(Boolean).join(' · ');
-    return`<div class="nr${sub?' sub':''}"><div class="nn">${sub?x.n.replace(/^davon /,'<span class="mut">davon</span> '):x.n}<small>${info}</small></div><div class="nv"><b>${f(v,x.d)} ${x.u}</b>${n?`<span class="st ${c}">${f(p*100)} %</span>`:''}</div></div>`}).join('');
+    return`<div class="nr${sub?' sub':''}" data-nk="${x.k}" role="button" tabindex="0"><div class="nn">${sub?x.n.replace(/^davon /,'<span class="mut">davon</span> '):x.n}<small>${info}</small></div><div class="nv"><b>${f(v,x.d)} ${x.u}</b>${n?`<span class="st ${c}">${f(p*100)} %</span>`:''}</div></div>`}).join('');
   if(multi){const vals=days.map(d=>S.meals.some(m=>m.date===d)?dayTot(d).kcal:null),mx=Math.max(T.kcal*1.4,...vals.map(v=>v||0)),L=days.length,narrow=innerWidth<520;
     $('#kcalChart').innerHTML=`<div class="card"><h2>Kalorien pro Tag</h2><div class="cols" style="grid-template-columns:repeat(${L},minmax(0,1fr))">${vals.map((v,i)=>{const[c]=v==null?['none']:status(N('kcal'),v,T.kcal,days[i]===today);return`<div class="${c}" style="height:${v==null?2:(v/mx*100).toFixed(1)}%" title="${esc(days[i])}: ${v==null?'keine Einträge':f(v)+' kcal'}"></div>`}).join('')}<div class="tline" style="bottom:${(T.kcal/mx*100).toFixed(1)}%"><span>Ziel ${f(T.kcal)}</span></div></div><div class="clabels" style="grid-template-columns:repeat(${L},minmax(0,1fr))">${r.map((d,i)=>`<span>${per==='woche'?DN[d.getDay()].slice(0,2):(narrow&&i%3&&i!==L-1?'':d.getDate())}</span>`).join('')}</div></div>`;
   }else $('#kcalChart').innerHTML='';
@@ -721,6 +723,43 @@ function renderDayTip(d){const box=$('#dayTip');if(!d){box.hidden=true;return}co
     else{const y=ymd(new Date(pd(d).getTime()-864e5)),FY=dayFacts(y);if(FY.n){k=pickTip(FY,targets(undefined,y).T,1,'past');head='Ausgleich zu gestern';txt=(k==='ok'?'':TIPS[k].past(FY)+' ')+TIPS[k].today}
       else{k='veg';head='Für heute';txt=TIPS.veg.today}}}
   box.hidden=false;box.innerHTML=`<div class="tl">Tipp des Tages · ${esc(head)}</div><p>${esc(txt.trim())}</p>`}
+/* Detailansicht zu einem Nährwert: woher kam er (Zutat, Gericht, Mahlzeit), dazu gute Quellen bzw. was man meiden sollte */
+let ndDays=[];
+const NSRC={kcal:['good','Sättigend mit wenig Kalorien: Gemüse, Obst, Hülsenfrüchte, Vollkorn, magere Eiweißquellen.','Kalorienbomben: Frittiertes, Süßigkeiten, Gebäck, Chips, zuckerhaltige Getränke, große Portionen Käse und Wurst.'],
+  protein:['Gute Quellen: Skyr und Quark, Eier, Hülsenfrüchte (Linsen, Kichererbsen, Bohnen), Tofu, Fisch, Hähnchen, Käse in Maßen.'],
+  fat:['bad','Gute Fette: Raps- und Olivenöl, Nüsse, Samen, Avocado, fetter Fisch.','Sparsam: Frittiertes, Wurst, fettes Fleisch, Sahne, Butter, Fertiggerichte, Gebäck.'],
+  satfat:['bad','Besser: Raps- oder Olivenöl, Nüsse, Fisch, Geflügel, Hülsenfrüchte.','Meiden bzw. reduzieren: Butter, Sahne, fetter Käse, Wurst, Speck, Kokosfett, Gebäck, Schokolade.'],
+  carbs:['Gute Quellen: Vollkornbrot und -nudeln, Haferflocken, Naturreis, Kartoffeln, Hülsenfrüchte, Obst.'],
+  sugar:['bad','Besser bei Lust auf Süßes: Obst, Beeren mit Naturjoghurt, eine Handvoll Nüsse, Datteln in kleiner Menge.','Meiden: Softdrinks und Säfte, Süßigkeiten, Nuss-Nougat-Creme, gesüßte Joghurts und Müslis, Gebäck, Ketchup und Fertigsoßen.'],
+  fiber:['Gute Quellen: Haferflocken, Vollkornbrot, Hülsenfrüchte, Gemüse (Brokkoli, Möhren, Kohl), Beeren, Äpfel, Nüsse, Leinsamen, Chiasamen.'],
+  salt:['bad','Besser: frisch kochen, mit Kräutern, Gewürzen und Zitrone würzen.','Meiden bzw. reduzieren: Wurst, Schinken, Käse, Brot in großen Mengen, Fertiggerichte, Fertigsoßen, Chips, Salzstangen, Sojasoße, Brühwürfel.'],
+  vitc:['Gute Quellen: Paprika, Brokkoli, Rosenkohl, Grünkohl, Zitrusfrüchte, Kiwi, Erdbeeren, Johannisbeeren.'],
+  calcium:['Gute Quellen: Milch, Joghurt, Käse, calciumreiches Mineralwasser (über 150 mg/L), Grünkohl, Brokkoli, Sesam, Mandeln, mit Calcium angereicherte Pflanzendrinks.'],
+  iron:['Gute Quellen: rotes Fleisch, Hülsenfrüchte, Haferflocken, Vollkorn, Kürbiskerne, Spinat. Tipp: zusammen mit Vitamin C (Paprika, Obst) wird Eisen aus Pflanzen besser aufgenommen, Kaffee und Tee zum Essen hemmen es.'],
+  magnesium:['Gute Quellen: Vollkorn, Haferflocken, Nüsse, Kürbis- und Sonnenblumenkerne, Hülsenfrüchte, Bananen, dunkle Schokolade, magnesiumreiches Mineralwasser.'],
+  potassium:['Gute Quellen: Kartoffeln, Bananen, Hülsenfrüchte, Spinat, Tomaten, Avocado, Trockenobst, Nüsse.'],
+  zinc:['Gute Quellen: Rindfleisch, Käse, Eier, Haferflocken, Vollkorn, Hülsenfrüchte, Kürbiskerne, Cashews.'],
+  vitd:['Gute Quellen: vor allem Sonnenlicht auf der Haut (Frühjahr bis Herbst). Aus der Nahrung: fetter Fisch wie Lachs, Hering, Makrele, dazu Eier und Pilze. Im Winter reicht die Nahrung meist nicht, sprich ein Präparat ggf. ärztlich ab.'],
+  b12:['Gute Quellen: Fleisch, Fisch, Eier, Milchprodukte, Käse. Bei pflanzlicher Ernährung nur über angereicherte Produkte oder ein Präparat.'],
+  folate:['Gute Quellen: grünes Blattgemüse (Spinat, Salat), Brokkoli, Hülsenfrüchte, Vollkorn, Weizenkeime, Orangen.']};
+function nutDetail(k){const x=NUT.find(n=>n.k===k);if(!x)return;const days=ndDays.length?ndDays:[ymd(anchor)],multi=days.length>1,rows=new Map(),byMeal=new Map();let tot=0;
+  days.forEach(d=>dayMeals(d).forEach(m=>(m.items||[]).forEach(it=>{const us=it.parts&&it.parts.length?units(it):[it];us.forEach(u=>{const v=iv(u,k);if(!(v>0))return;tot+=v;
+    const key=(u.name+'|'+(u===it?'':it.name)).toLowerCase();let r=rows.get(key);if(!r){r={n:u.name,dish:u===it?'':it.name,v:0,where:new Set(),cnt:0};rows.set(key,r)}r.v+=v;r.cnt++;r.where.add(multi?m.type+' '+fmtD(d):m.type);
+    byMeal.set(m.type,(byMeal.get(m.type)||0)+v)})})));
+  const sup=days.reduce((s,d)=>s+suppTot(d,[k])[k],0);
+  const L=[...rows.values()].sort((a,b)=>b.v-a.v),all=tot+sup,bad=x.t==='max',src=NSRC[k]||[];const good=src[0]==='good'||src[0]==='bad'?src.slice(1):src;
+  const fx=v=>f(v,v<10?x.d||1:0)+' '+x.u;
+  openDlg(`<h2 id="dlgT" style="margin-top:0">${esc(x.n.replace(/^davon /,''))}</h2>
+   <p class="small mut" style="margin:0">${multi?`${days.length} Tage · gesamt ${fx(all)} · Ø ${fx(all/days.length)} pro Tag`:`Gesamt ${fx(all)}`}${sup>0?` · davon ${fx(sup)} aus Ergänzungen`:''}</p>
+   ${byMeal.size>1?`<div class="ndm">${[...byMeal].sort((a,b)=>b[1]-a[1]).map(([t,v])=>`<span class="pill ref" style="cursor:default">${esc(t)} ${f(v/all*100)} %</span>`).join('')}</div>`:''}
+   <h3 style="margin:14px 0 4px;font-size:15px">${bad?'Am meisten kam aus':'Geliefert haben vor allem'}</h3>
+   ${L.length?`<div class="ndl">${L.slice(0,12).map(r=>`<div class="ndr${bad?' bad':''}"><div><b>${esc(r.n)}</b>${r.cnt>1?` <small>${r.cnt}×</small>`:''}<br><small>${r.dish?esc(r.dish)+' · ':''}${esc([...r.where].slice(0,3).join(', '))}${r.where.size>3?' …':''}</small></div><div style="text-align:right"><b>${fx(r.v)}</b><br><small>${f(r.v/all*100)} %</small></div><div class="nb"><i style="width:${(r.v/L[0].v*100).toFixed(1)}%"></i></div></div>`).join('')}${L.length>12?`<p class="small mut" style="margin:0">und ${L.length-12} weitere mit zusammen ${f(L.slice(12).reduce((s,r)=>s+r.v,0)/all*100)} %</p>`:''}</div>`:'<p class="small mut">In diesem Zeitraum nichts davon eingetragen.</p>'}
+   ${good.length?`<h3 style="margin:16px 0 4px;font-size:15px">${bad?'Besser so':'Woher bekommen'}</h3>${good.map(t=>`<p class="small" style="margin:4px 0">${esc(t)}</p>`).join('')}`:''}
+   <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="pri" data-a="x">Schließen</button></div>`);
+  $('#dlg').onclick=e=>{if(e.target.closest('[data-a=x]'))closeDlg()}}
+$('#glance').addEventListener('click',e=>{const b=e.target.closest('[data-nk]');if(!b)return;if(b.dataset.nk==='micro'){const dt=$('#ntab').closest('details');dt.open=true;dt.scrollIntoView({behavior:'smooth',block:'start'});return}nutDetail(b.dataset.nk)});
+$('#ntab').addEventListener('click',e=>{const r=e.target.closest('[data-nk]');if(r)nutDetail(r.dataset.nk)});
+$('#ntab').addEventListener('keydown',e=>{if(e.key==='Enter'){const r=e.target.closest('[data-nk]');if(r)nutDetail(r.dataset.nk)}});
 function renderGoal(logged,avg,T,running,n,multi){const box=$('#goalCard'),g=S.profile?.goal||'halten',set=GOALSETS[g]||GOALSETS.halten,N=k=>NUT.find(x=>x.k===k);
   if(!n){box.innerHTML=`<h2>Für dein Ziel</h2><p class="mut" style="margin:0">${todOnly?TOD_MSG:esc(GOALS[g]||'')+': Sobald du etwas einträgst, siehst du hier, wovon du mehr oder weniger brauchst.'}</p>`;return}
   /* kurze Einschätzung: größte Lücke und größtes Zuviel */
@@ -1235,14 +1274,14 @@ let draftInput='',draftIn=[];
 const nutName=k=>{const n=NUT.find(x=>x.k===k);if(n)return[n.n.replace('davon ',''),n.u,n.d];const e=EXT.find(x=>x[0]===k);return e?[e[1],e[2],e[3]]:[k,'',0]};
 const suppLine=x=>{const e=Object.entries(x.nut||{}).filter(([,v])=>v>0).map(([k,v])=>{const[n,u,d]=nutName(k);return n+' '+f(v*(+x.dose||1),Math.max(d,v*(x.dose||1)<10?1:0))+' '+u});return e.length?e.slice(0,6).join(' · ')+(e.length>6?' …':''):'Keine Nährstoffangaben'};
 function inCardHTML(x,i){const med=x.kind==='med';return`<div class="dcard" data-in="${i}">
-    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><div class="nm">${esc(x.name)}</div>${x.brand?`<div class="small mut">${esc(x.brand)}</div>`:''}</div><div class="dhd"><span class="conf ${med?'m':'h'}">${med?'Medikament':'Ergänzung'}</span><button type="button" class="ibtn" data-act="inrm" aria-label="Eintrag entfernen" title="Entfernen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button></div></div>
+    <div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><div style="min-width:0"><div class="nm">${esc(x.name)} <span class="conf ${med?'m':'h'}">${med?'Medikament':'Ergänzung'}</span></div>${x.brand?`<div class="small mut">${esc(x.brand)}</div>`:''}</div><div class="dhd"><button type="button" class="ibtn" data-act="inrm" aria-label="Eintrag entfernen" title="Entfernen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button></div></div>
     <div class="row" style="margin-top:12px"><label class="row" style="gap:8px;color:var(--ink)">Menge<input data-f="dose" class="amt" value="${fi(x.dose,1)}" inputmode="decimal"> ${esc(x.unit)}</label></div>
     ${med?`<p class="small mut" style="margin:8px 0 0">Wird nur protokolliert und erscheint in der Übersicht, nicht im Tagebuch.</p>`:`<div class="macro live" style="margin-top:8px">${esc(suppLine(x))}</div><p class="small mut" style="margin:6px 0 0">Zählt zu deinen Nährwerten, nicht zum Tacho.</p>`}
     ${x.note?`<div class="note small" style="margin-top:8px">${esc(x.note)}</div>`:''}
     <div class="row" style="margin-top:10px"><button type="button" class="chip" data-act="inkind">${med?'Ist eine Nahrungsergänzung':'Ist ein Medikament'}</button></div></div>`}
 function cardHTML(it,i){const cf=it.confidence>=.7?['h','Sicher']:it.confidence>=.4?['m','Wahrscheinlich']:['l','Unsicher'];
   return`<div class="dcard" data-i="${i}">
-    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><div class="nm">${esc(it.name)}</div>${it.brand?`<div class="small mut">${esc(it.brand)}</div>`:''}</div><div class="dhd"><span class="conf ${cf[0]}">${cf[1]}</span><button type="button" class="ibtn" data-act="rm" aria-label="Gericht entfernen" title="Entfernen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button></div></div>
+    <div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><div style="min-width:0"><div class="nm">${esc(it.name)} <span class="conf ${cf[0]}">${cf[1]}</span></div>${it.brand?`<div class="small mut">${esc(it.brand)}</div>`:''}</div><div class="dhd"><button type="button" class="ibtn" data-act="rm" aria-label="Gericht entfernen" title="Entfernen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button></div></div>
     <div class="small mut" style="margin-top:4px">Quelle: ${esc(it.source)}${it.edited?' · von dir angepasst':''} · pro 100 ${esc(it.unit)}: ${f(it.per100.kcal)} kcal</div>
     ${it.seen?`<div class="seen" style="margin-top:8px"><b>Aus dem Foto gelesen:</b> ${esc(it.seen)}</div>`:''}
     <div class="row" style="margin-top:12px"><label class="row" style="gap:8px;color:var(--ink)">Gegessen<input data-f="amt" class="amt" value="${fi(it.amount,1)}" inputmode="decimal"> ${esc(it.unit)}</label>${it.hint?`<span class="small mut">${esc(it.hint)}</span>`:''}</div>
