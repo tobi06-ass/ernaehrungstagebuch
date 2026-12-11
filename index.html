@@ -743,17 +743,18 @@ const NSRC={kcal:['good','Sättigend mit wenig Kalorien: Gemüse, Obst, Hülsenf
   b12:['Gute Quellen: Fleisch, Fisch, Eier, Milchprodukte, Käse. Bei pflanzlicher Ernährung nur über angereicherte Produkte oder ein Präparat.'],
   folate:['Gute Quellen: grünes Blattgemüse (Spinat, Salat), Brokkoli, Hülsenfrüchte, Vollkorn, Weizenkeime, Orangen.']};
 function nutDetail(k){const x=NUT.find(n=>n.k===k);if(!x)return;const days=ndDays.length?ndDays:[ymd(anchor)],multi=days.length>1,rows=new Map(),byMeal=new Map();let tot=0;
-  days.forEach(d=>dayMeals(d).forEach(m=>(m.items||[]).forEach(it=>{const us=it.parts&&it.parts.length?units(it):[it];us.forEach(u=>{const v=iv(u,k);if(!(v>0))return;tot+=v;
-    const key=(u.name+'|'+(u===it?'':it.name)).toLowerCase();let r=rows.get(key);if(!r){r={n:u.name,dish:u===it?'':it.name,v:0,where:new Set(),cnt:0};rows.set(key,r)}r.v+=v;r.cnt++;r.where.add(multi?m.type+' '+fmtD(d):m.type);
-    byMeal.set(m.type,(byMeal.get(m.type)||0)+v)})})));
-  const sup=days.reduce((s,d)=>s+suppTot(d,[k])[k],0);
+  /* je gegessenem Gericht bzw. Getränk (keine Einzelzutaten, Tobi 11.12.), gleiche Gerichte im Zeitraum zusammengefasst */
+  days.forEach(d=>dayMeals(d).forEach(m=>(m.items||[]).forEach(it=>{const v=iv(it,k);if(!(v>0))return;tot+=v;
+    const key=(it.name+'|'+(it.brand||'')).toLowerCase();let r=rows.get(key);if(!r){r={n:it.name,dish:it.brand||'',v:0,where:new Set(),cnt:0,g:0,u:it.unit||'g'};rows.set(key,r)}r.v+=v;r.cnt++;r.g+=+it.amount||0;r.where.add(multi?m.type+' '+fmtD(d):m.type);
+    byMeal.set(m.type,(byMeal.get(m.type)||0)+v)})));
+  const sup=days.reduce((s,d)=>s+suppTot(d,[k])[k],0);if(sup>0)rows.set('~sup',{n:'Nahrungsergänzungen',dish:'',v:sup,where:new Set(['Ergänzungen']),cnt:1,g:0,u:''});
   const L=[...rows.values()].sort((a,b)=>b.v-a.v),all=tot+sup,bad=x.t==='max',src=NSRC[k]||[];const good=src[0]==='good'||src[0]==='bad'?src.slice(1):src;
   const fx=v=>f(v,v<10?x.d||1:0)+' '+x.u;
   openDlg(`<h2 id="dlgT" style="margin-top:0">${esc(x.n.replace(/^davon /,''))}</h2>
    <p class="small mut" style="margin:0">${multi?`${days.length} Tage · gesamt ${fx(all)} · Ø ${fx(all/days.length)} pro Tag`:`Gesamt ${fx(all)}`}${sup>0?` · davon ${fx(sup)} aus Ergänzungen`:''}</p>
    ${byMeal.size>1?`<div class="ndm">${[...byMeal].sort((a,b)=>b[1]-a[1]).map(([t,v])=>`<span class="pill ref" style="cursor:default">${esc(t)} ${f(v/all*100)} %</span>`).join('')}</div>`:''}
    <h3 style="margin:14px 0 4px;font-size:15px">${bad?'Am meisten kam aus':'Geliefert haben vor allem'}</h3>
-   ${L.length?`<div class="ndl">${L.slice(0,12).map(r=>`<div class="ndr${bad?' bad':''}"><div><b>${esc(r.n)}</b>${r.cnt>1?` <small>${r.cnt}×</small>`:''}<br><small>${r.dish?esc(r.dish)+' · ':''}${esc([...r.where].slice(0,3).join(', '))}${r.where.size>3?' …':''}</small></div><div style="text-align:right"><b>${fx(r.v)}</b><br><small>${f(r.v/all*100)} %</small></div><div class="nb"><i style="width:${(r.v/L[0].v*100).toFixed(1)}%"></i></div></div>`).join('')}${L.length>12?`<p class="small mut" style="margin:0">und ${L.length-12} weitere mit zusammen ${f(L.slice(12).reduce((s,r)=>s+r.v,0)/all*100)} %</p>`:''}</div>`:'<p class="small mut">In diesem Zeitraum nichts davon eingetragen.</p>'}
+   ${L.length?`<div class="ndl">${L.slice(0,12).map(r=>`<div class="ndr${bad?' bad':''}"><div><b>${esc(r.n)}</b>${r.cnt>1?` <small>${r.cnt}×</small>`:''}<br><small>${r.g?f(r.g)+' '+esc(r.u)+' · ':''}${r.dish?esc(r.dish)+' · ':''}${esc([...r.where].slice(0,3).join(', '))}${r.where.size>3?' …':''}</small></div><div style="text-align:right"><b>${fx(r.v)}</b><br><small>${f(r.v/all*100)} %</small></div><div class="nb"><i style="width:${(r.v/L[0].v*100).toFixed(1)}%"></i></div></div>`).join('')}${L.length>12?`<p class="small mut" style="margin:0">und ${L.length-12} weitere mit zusammen ${f(L.slice(12).reduce((s,r)=>s+r.v,0)/all*100)} %</p>`:''}</div>`:'<p class="small mut">In diesem Zeitraum nichts davon eingetragen.</p>'}
    ${good.length?`<h3 style="margin:16px 0 4px;font-size:15px">${bad?'Besser so':'Woher bekommen'}</h3>${good.map(t=>`<p class="small" style="margin:4px 0">${esc(t)}</p>`).join('')}`:''}
    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="pri" data-a="x">Schließen</button></div>`);
   $('#dlg').onclick=e=>{if(e.target.closest('[data-a=x]'))closeDlg()}}
