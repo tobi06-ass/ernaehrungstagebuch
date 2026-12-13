@@ -956,16 +956,30 @@ function mealOpts(m){const n=(m.items||[]).length;
   $('#dlg').onclick=e=>{const b=e.target.closest('button[data-o]');if(!b)return;const o=b.dataset.o;
     if(o==='x')closeDlg();if(o==='combine')combineDlg(m);if(o==='sat')askSat(m);
     if(o==='del')confirmDlg('Mahlzeit löschen?',`${esc(m.type)} mit ${n} ${n===1?'Gericht':'Gerichten'} wird gelöscht.`,async()=>{closeAll();S.meals=S.meals.filter(x=>x!==m);await del('meals',m.id);rerender();toast('Gelöscht')})}}
-function dishOpts(m,i){const it=m.items[i];if(!it)return;
+function dishOpts(m,i){const it=m.items[i];if(!it)return;const multi=!it.pw&&!!(it.parts&&it.parts.length>1),fac=multi?it.amount/(partsTot(it)||1):1,u=esc(it.unit||'g');
+  const store=x=>{const{_prev,fixNote,q,_nb,alts,confidence,seen,...r}=x;return r};
   openDlg(`<h2 id="dlgT">${esc(it.name)}</h2>
    <div class="grid" style="grid-template-columns:minmax(0,1fr)"><label>Name<input id="oName" value="${esc(it.name)}"></label>
-   <label>Menge (${esc(it.unit||'g')})<input id="oAmt" value="${fi(it.amount,1)}" inputmode="decimal"></label>
+   <label>Menge insgesamt (${u})<input id="oAmt" value="${fi(it.amount,1)}" inputmode="decimal"></label>
+   ${multi?`<div><div class="small mut" style="margin-bottom:6px">Bestandteile in deiner Portion</div>${it.parts.map((c,j)=>`<label class="row" style="gap:8px;justify-content:space-between;flex-wrap:nowrap;margin-bottom:6px;color:var(--ink)"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(c.name)}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><input class="amt" data-pj="${j}" value="${fi(c.amount*fac,1)}" inputmode="decimal" aria-label="Menge ${esc(c.name)}"> ${esc(c.unit||'g')}</span></label>`).join('')}${Math.abs(partsTot(it)-it.amount)>=1?`<button type="button" class="chip" data-o="raw" style="margin-top:2px">Zutatenmengen wie erkannt (${f(partsTot(it))} ${u})</button>`:''}</div>`:''}
    <label>Gehört zu${sel('oMove',m.type)}</label></div>
+   <div class="ig" style="margin-top:12px"><input id="oFix" enterkeyhint="send" placeholder="Was stimmt nicht?" aria-label="Korrektur"><button type="button" data-o="fix">Korrigieren</button></div>
+   ${m.input?`<p class="small mut" style="margin:8px 0 0">Deine Eingabe: „${esc(m.input)}“</p>`:''}
    <div class="row" style="margin-top:14px">${it.parts&&it.parts.length?'<button data-o="split">Aufteilen</button>':''}<button data-o="rm" style="color:var(--r)">Entfernen</button></div>
    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="ghost" data-o="x">Abbrechen</button><button class="pri" data-o="ok">Speichern</button></div>`);
+  const pIn=[...document.querySelectorAll('#dlg [data-pj]')],p0=pIn.map(x=>x.value),a0=$('#oAmt').value;
+  /* Bestandteile ändern → Gesamtmenge folgt; Gesamtmenge ändern → Bestandteile anteilig */
+  pIn.forEach(x=>x.addEventListener('input',()=>{$('#oAmt').value=fi(pIn.reduce((s,y)=>s+num(y.value),0),1)}));
+  if(pIn.length)$('#oAmt').addEventListener('input',()=>{const t=num($('#oAmt').value),s=pIn.reduce((a,y)=>a+num(y.value),0);if(t>0&&s>0)pIn.forEach(y=>y.value=fi(num(y.value)*t/s,1))});
+  $('#oFix').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#dlg [data-o=fix]').click()}});
   $('#dlg [data-o=ok]').focus();
   $('#dlg').onclick=async e=>{const b=e.target.closest('button[data-o]');if(!b)return;const o=b.dataset.o;
     if(o==='x')return closeDlg();
+    if(o==='raw'){pIn.forEach((x,j)=>x.value=fi(it.parts[j].amount,1));$('#oAmt').value=fi(partsTot(it),1);b.remove();return}
+    if(o==='fix'){const q=$('#oFix').value.trim();if(!q){$('#oFix').focus();return}busy(b,'…');
+      try{const r=await correctItem(it,q);if(r.it.q){toast('Rückfrage: '+r.it.q);unbusy(b);$('#oFix').value='';$('#oFix').placeholder='Antwort mit Bestandteil und Menge …';return}
+        closeDlg();const old=m.items[i];m.items[i]=store(r.it);await put('meals',m);rerender();toast(r.msg,async()=>{m.items[i]=old;await put('meals',m);rerender()})}
+      catch(err){toast(aiErr(err));unbusy(b)}return}
     if(o==='split'){closeDlg();learnSplit(it);m.items.splice(i,1,...splitDish(it));await put('meals',m);rerender();toast('Aufgeteilt');return}
     if(o==='rm'){closeDlg();
       if(m.items.length<2){S.meals=S.meals.filter(x=>x!==m);await del('meals',m.id);rerender();toast('„'+it.name+'“ gelöscht',async()=>{S.meals.push(m);await put('meals',m);rerender()})}
@@ -973,8 +987,10 @@ function dishOpts(m,i){const it=m.items[i];if(!it)return;
     if(o==='ok'){const nm=$('#oName').value.trim().slice(0,120),a=num($('#oAmt').value),mv=$('#oMove').value;
       if(!(a>0)){toast('Bitte eine Menge über 0 eingeben. Zum Löschen „Entfernen“ nutzen.');$('#oAmt').focus();return}
       if(a>3000&&b.dataset.sure!==String(a)){b.dataset.sure=String(a);toast(`Stimmt das? ${f(a)} ${it.unit||'g'} wären ${f(it.per100.kcal*a/100)} kcal. Zum Bestätigen nochmal auf Speichern tippen.`);return}
-      closeDlg();
-      if(nm)it.name=nm;if(a)it.amount=a;await put('meals',m);
+      const ops=pIn.map((x,j)=>x.value!==p0[j]?{op:'amount',i:j,amount:num(x.value)}:null).filter(Boolean);
+      if(!ops.length&&$('#oAmt').value!==a0)ops.push({op:'total',amount:a});
+      let n=it;if(ops.length){const r=applyFix(it,ops,'');if(!r){toast('Mindestens ein Bestandteil braucht eine Menge über 0.');return}n=store(r.it)}
+      closeDlg();if(nm)n.name=nm;m.items[i]=n;await put('meals',m);
       if(mv!==m.type)await moveItem(m,i,mv);else{rerender();toast('Gespeichert')}}}}
 $('#perSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){per=b.dataset.p;renderHeute()}});
 const shift=k=>{if(per==='tag')anchor=addD(anchor,k);else if(per==='woche')anchor=addD(anchor,7*k);else anchor=new Date(anchor.getFullYear(),anchor.getMonth()+k,1);renderHeute()};
@@ -1287,6 +1303,7 @@ function cardHTML(it,i){const cf=it.confidence>=.7?['h','Sicher']:it.confidence>
     ${it.seen?`<div class="seen" style="margin-top:8px"><b>Aus dem Foto gelesen:</b> ${esc(it.seen)}</div>`:''}
     <div class="row" style="margin-top:12px"><label class="row" style="gap:8px;color:var(--ink)">Gegessen<input data-f="amt" class="amt" value="${fi(it.amount,1)}" inputmode="decimal"> ${esc(it.unit)}</label>${it.hint?`<span class="small mut">${esc(it.hint)}</span>`:''}</div>
     <div class="macro live" style="margin-top:8px">${macroLine(it)}</div>
+    ${it.fixNote?`<div class="row small" style="margin-top:6px;gap:8px;align-items:center"><span class="mut" style="flex:1;min-width:0">Korrigiert: ${esc(it.fixNote)}</span>${it._prev?'<button type="button" class="chip" data-act="undo">Rückgängig</button>':''}</div>`:''}
     ${it.parts&&it.parts.length?`<details style="margin-top:6px"><summary class="small">Zutaten ansehen (${it.parts.length})</summary><div class="pw">${partsHTML(it)}</div></details>`:''}
     ${it.q?`<div class="qa"><div class="ql">Rückfrage</div><div class="qt">${esc(it.q)}</div><div class="ig"><input data-f="fix" enterkeyhint="send" placeholder="Hier antworten …" aria-label="Antwort auf die Rückfrage"><button type="button" class="pri" data-act="fix">Antworten</button></div></div>`:`<div class="ig"><input data-f="fix" enterkeyhint="send" placeholder="Was stimmt nicht?" aria-label="Korrektur"><button type="button" data-act="fix">Korrigieren</button></div>`}
     <div class="row" style="margin-top:10px"><label class="chip btn" style="display:inline-flex;align-items:center;cursor:pointer;color:var(--ink)"><input type="file" accept="image/*" capture="environment" data-f="photo" style="position:absolute;opacity:0;width:1px;height:1px">📷 Foto aufnehmen</label><label class="chip btn" style="display:inline-flex;align-items:center;cursor:pointer;color:var(--ink)"><input type="file" accept="image/*" multiple data-f="photo" style="position:absolute;opacity:0;width:1px;height:1px">🖼 Aus Galerie</label>${it.parts&&it.parts.length?'<button type="button" class="chip" data-act="split">In einzelne Gerichte aufteilen</button>':''}</div>
@@ -1330,38 +1347,123 @@ $('#draft').addEventListener('click',async e=>{const b=e.target.closest('button[
   if(a==='split'){learnSplit(draft[i]);draft.splice(i,1,...splitDish(draft[i]).map(x=>({...x,confidence:1,alts:[],q:'',seen:''})));renderDraft()}
   if(a==='clear'){draft=[];draftIn=[];draftInput='';renderDraft()}
   if(a==='save')saveMeal();
-  if(a==='alt'||a==='fix'){const it=draft[i],q=a==='alt'?it.alts[+b.dataset.j]:card.querySelector('[data-f=fix]').value.trim();if(!q)return;
-    busy(b,'…');
-    try{if(a==='fix'&&!it.q){const lf=localFix(it,q);if(lf){draft[i]=lf.it;renderDraft();toast(lf.msg);return}}
-      const comp=a==='fix'&&it.parts&&it.parts.length?`\nBestandteile bisher (Menge im Gericht): ${it.parts.map(c=>`${c.name} ${f(c.amount*(it.amount/(it.pw||partsTot(it)||1)),0)} ${c.unit||'g'}`).join('; ')}.`:'';
-      const rr=await recognize(a==='alt'?`Genau dieses Produkt bzw. Gericht: ${q}. Gegessene Menge: ${f(it.amount)} ${it.unit}. Gib nur diesen einen Eintrag zurück.`:`KORREKTUR EINES BESTEHENDEN EINTRAGS.\nBisher erkannt: ${it.name}${it.brand?' ('+it.brand+')':''}, insgesamt ${f(it.amount)} ${it.unit}.${comp}${it.q?`\nDeine Rückfrage dazu war: ${it.q}\nAntwort der Person: ${q}\nIst die Rückfrage damit beantwortet, lass "question" leer.`:`\nKorrektur der Person: ${q}`}\nRegeln: Wende NUR diese Korrektur an und übernimm alles andere unverändert (gleiche Bestandteile, gleiche Mengen, gleiche Nährwerte). „weniger“, „mehr“, „halb“, „doppelt“ beziehen sich auf die bisherigen Mengen oben: „50 g weniger X“ heißt bisherige Menge von X minus 50 g. Gib genau EINEN Eintrag zurück, bei mehreren Bestandteilen mit allen Bestandteilen in components und amount = Summe.`,[]);
-      if(!rr.length){draft.splice(i,1);draftIn.push(...rr.intake);renderDraft();toast(rr.intake.length===1?'Als Nahrungsergänzung bzw. Medikament übernommen':'Als Nahrungsergänzungen übernommen');return}
-      let n=rr.length>1&&a==='fix'?makeDish(it.name,rr.map(x=>{const{dish,...r}=x;return r})):rr[0];if(a==='alt')n.amount=it.amount;delete n.dish;
-      if(a==='fix'){const dir=/\b(weniger|ohne|kein|keine|weg|raus|halb|hälfte|nur)\b/i.test(q)?-1:/\b(mehr|zusätzlich|extra|doppelt|noch)\b/i.test(q)?1:0,k0=iv(it,'kcal'),k1=iv(n,'kcal');
-        if(dir&&(k1-k0)*dir<-5){toast(`Achtung: Nach der Korrektur sind es ${f(k1)} statt ${f(k0)} kcal, das passt nicht zu „${q.slice(0,40)}“. Bitte Menge prüfen.`)}}
-      draft[i]=n;if(rr.intake.length)draftIn.push(...rr.intake);renderDraft()}catch(err){toast(aiErr(err));unbusy(b)}}
+  if(a==='undo'){const it=draft[i];if(it&&it._prev){draft[i]=it._prev;renderDraft();toast('Korrektur rückgängig gemacht')}}
+  if(a==='alt'){const it=draft[i],q=it.alts[+b.dataset.j];if(!q)return;busy(b,'…');
+    try{const rr=await recognize(`Genau dieses Produkt bzw. Gericht: ${q}. Gegessene Menge: ${f(it.amount)} ${it.unit}. Gib nur diesen einen Eintrag zurück.`,[]);if(!rr.length)throw Object.assign(new Error('Nichts erkannt.'),{plain:true});
+      const n=rr[0];n.amount=it.amount;delete n.dish;draft[i]=n;renderDraft()}catch(err){toast(aiErr(err));unbusy(b)}}
+  if(a==='fix'){const it=draft[i],q=card.querySelector('[data-f=fix]').value.trim();if(!q)return;busy(b,'…');
+    try{const r=await correctItem(it,q);draft[i]=r.it;renderDraft();toast(r.msg)}catch(err){toast(aiErr(err));unbusy(b)}}
 });
-/* Einfache Mengen-Korrekturen direkt ausführen (ohne Claude): „50 g weniger Pommes“, „100 g Pommes“, „Pommes nur 100 g“, „ohne Kräuterbutter“, „halbe Portion Pommes“ */
-function localFix(it,q){if(it.pw)return null;const cl0=clean(it),ps=cl0.parts||[],fac=ps.length?it.amount/(partsTot(it)||1):1,msgs=[];
-  ps.forEach(c=>c.amount=c.amount*fac);
+/* ---------- Korrigieren ----------
+   Eine Korrektur ändert NUR, was die Person nennt. Claude liefert dafür nur Änderungen (Menge, entfernen,
+   ersetzen, ergänzen, Gesamtmenge), die App wendet sie auf die bisherigen Bestandteile an. Alles andere
+   bleibt exakt gleich; Gesamtmenge und Nährwerte werden aus den Bestandteilen neu berechnet. */
+function fixBase(it){const c=clean({...it,_prev:null});delete c._prev;delete c.fixNote;delete c._nb;
+  const multi=!c.pw&&!!(c.parts&&c.parts.length);
+  if(multi){const fac=c.amount/(partsTot(c)||1);c.parts.forEach(p=>p.amount=p.amount*fac)}
+  return{c,multi,ps:multi?c.parts:[{name:c.name,amount:+c.amount||0,unit:c.unit||'g',per100:c.per100,self:true}]}}
+/* Änderungen anwenden; null = ungültig (dann wird nichts geändert) */
+function applyFix(it,ops,rename){const{c,multi,ps}=fixBase(it),msgs=[],added=[],U=x=>x.unit||'g',R=v=>Math.round(v*10)/10;
+  for(const o of ops||[]){const p=Number.isInteger(o.i)&&o.i>=0&&o.i<ps.length?ps[o.i]:null;
+    if(o.op==='amount'){if(!p||!(o.amount>=0)||o.amount>5000)return null;const v=R(o.amount);if(Math.abs(v-p.amount)>=.1)msgs.push(`${p.name}: ${f(p.amount)} → ${f(v)} ${U(p)}`);p.amount=v;if(o.name)p.name=o.name}
+    else if(o.op==='remove'){if(!p)return null;if(p.amount>0)msgs.push(`${p.name} entfernt`);p.amount=0}
+    else if(o.op==='replace'){if(!p||!o.c)return null;const was=p.name;p.name=o.c.name;if(o.c.per100)p.per100=o.c.per100;['brand','fvl','nova','cat','ref'].forEach(k=>{if(o.c[k]!=null&&o.c[k]!=='')p[k]=o.c[k]});
+      if(o.c.amount>0&&o.c.amount<=5000)p.amount=R(o.c.amount);p.replaced=true;msgs.push(`${was} → ${p.name}${o.c.amount>0?' ('+f(p.amount)+' '+U(p)+')':''}`)}
+    else if(o.op==='add'){if(!o.c||!(o.c.amount>0)||o.c.amount>5000||!o.c.per100)return null;added.push({...o.c,amount:R(o.c.amount)});msgs.push(`${o.c.name} ${f(o.c.amount)} ${U(o.c)} ergänzt`)}
+    else if(o.op==='total'){const t=ps.reduce((s,x)=>s+x.amount,0);if(!(t>0)||!(o.amount>0)||o.amount>5000)return null;const k=o.amount/t;ps.forEach(x=>x.amount=x.amount*k);msgs.push(`Menge insgesamt: ${f(t)} → ${f(o.amount)} ${U(c)}`)}
+    else return null}
+  rename=String(rename||'').trim().slice(0,120);const meta=(n,p)=>{n.fvl=+p.fvl||0;n.nova=+p.nova||0;delete n.cat;delete n.ref;if(p.cat)n.cat=p.cat;if(p.ref)n.ref=p.ref};let n;
+  if(multi){const all=ps.filter(x=>x.amount>0).concat(added);if(!all.length)return null;all.forEach(x=>{delete x.replaced;x.amount=R(x.amount)});
+    const tw=[...(ops||[])].reverse().find(o=>o.op==='total');if(tw&&ops[ops.length-1]===tw&&all.length>1){const big=all.reduce((a,x)=>x.amount>a.amount?x:a),d=R(tw.amount-all.reduce((s,x)=>s+x.amount,0));if(Math.abs(d)<1)big.amount=R(big.amount+d)}
+    if(all.length===1){const p=all[0];n={...c,name:rename||p.name,brand:p.brand||'',amount:p.amount,unit:p.unit||'g',per100:{...p.per100},parts:[]};meta(n,p)}
+    else{n={...c,parts:all,amount:R(all.reduce((s,x)=>s+x.amount,0)),per100:aggPer(all)};if(rename)n.name=rename}}
+  else{const p=ps[0];n=c;
+    if(p.replaced){n.name=p.name;n.brand=p.brand||'';n.per100={...p.per100};n.parts=[];delete n.pw;delete n.recipe;delete n.edited;n.source='Korrektur';meta(n,p)}
+    n.amount=R(p.amount);
+    if(added.length){const sel=(n.amount>0?[n]:[]).concat(added.map(x=>({...x,source:'Korrektur',hint:'',parts:[],confidence:1,alts:[],q:'',seen:''})));
+      n=sel.length>1?{...makeDish(rename||dishName(sel),sel),hint:c.hint||''}:{...sel[0],name:rename||sel[0].name}}
+    else{if(!(n.amount>0))return null;if(rename)n.name=rename}}
+  return{it:n,msgs}}
+/* Einfache Korrekturen direkt erkennen (ohne Claude). Liefert Änderungen oder null (dann fragt die App Claude).
+   „Schnitzel nicht 60 g sondern 80 g“, „80 g statt 60 g Schnitzel“, „Schnitzel je 80 g“, „50 g weniger Pommes“,
+   „100 g Pommes“, „Pommes nur 100 g“, „ohne Kräuterbutter“, „halbe Portion Pommes“, „insgesamt 500 g“ */
+function localOps(it,q){const{ps,multi}=fixBase(it),cur=ps.map(p=>p.amount),ops=[],UN='(?:g|gr|gramm|ml)',NB='(\\d+(?:\\.\\d+)?)';
   const stem=w=>w.toLowerCase().normalize('NFC').replace(/[^a-zäöüß0-9 ]/g,' ').replace(/\s+/g,' ').trim();
-  const find=t=>{t=stem(t).replace(/^(der|die|das|den|dem|vom|von|an|bei|beim|mit)\s+/,'');if(!t)return ps.length?null:{whole:true};
-    if(!ps.length)return stem(it.name).includes(t.slice(0,5))||t.includes(stem(it.name).split(' ')[0].slice(0,5))?{whole:true}:null;
-    const hits=ps.filter(c=>{const n=stem(c.name);return n.includes(t)||t.includes(n.split(' ')[0])||t.split(' ').some(w=>w.length>=4&&n.includes(w.slice(0,Math.max(4,w.length-2))))});return hits.length===1?{c:hits[0]}:null};
-  const amt=x=>x.whole?it.amount:x.c.amount,setA=(x,v,lbl)=>{v=Math.max(0,Math.round(v*10)/10);const old=amt(x);if(x.whole){cl0.amount=v}else x.c.amount=v;msgs.push(`${lbl}: ${f(old)} → ${f(v)} ${x.whole?it.unit||'g':x.c.unit||'g'}`)};
-  const clauses=q.split(/\s*(?:,|;|\bund\b|\bsowie\b)\s*/i).map(x=>x.trim()).filter(Boolean);if(!clauses.length)return null;
-  for(const cq of clauses){const z=cq.replace(/(\d),(\d)/g,'$1.$2');let m,x;
-    const lbl=x=>x.whole?it.name:x.c.name;
-    if((m=z.match(/^(?:nur\s+|eher\s+|ca\.?\s+|etwa\s+)?(\d+(?:\.\d+)?)\s*(?:g|gramm|ml)\s+(weniger|mehr)\s*(.*)$/i))&&(x=find(m[3]))){const d=+m[1]*(m[2].toLowerCase()==='weniger'?-1:1);setA(x,amt(x)+d,lbl(x));continue}
-    if((m=z.match(/^(weniger|mehr)\s+(.+?)\s*[:(]?\s*(\d+(?:\.\d+)?)\s*(?:g|gramm|ml)\)?$/i))&&(x=find(m[2]))){const d=+m[3]*(m[1].toLowerCase()==='weniger'?-1:1);setA(x,amt(x)+d,lbl(x));continue}
-    if((m=z.match(/^(?:es waren\s+|waren\s+|nur\s+|eigentlich\s+)?(\d+(?:\.\d+)?)\s*(?:g|gramm|ml)\s+(.+)$/i))&&(x=find(m[2]))){setA(x,+m[1],lbl(x));continue}
-    if((m=z.match(/^(.+?)\s+(?:nur\s+|waren\s+|war\s+|sind\s+|ist\s+|eher\s+|=\s*)?(?:nur\s+)?(\d+(?:\.\d+)?)\s*(?:g|gramm|ml)$/i))&&(x=find(m[1]))){setA(x,+m[2],lbl(x));continue}
-    if((m=z.match(/^(?:ohne|keine?n?|kein)\s+(.+)$/i))&&(x=find(m[1]))&&!x.whole){x.c.amount=0;msgs.push(`${x.c.name} entfernt`);continue}
-    if((m=z.match(/^(.+?)\s+(?:weg|raus|weglassen|entfernen|nicht gegessen)$/i))&&(x=find(m[1]))&&!x.whole){x.c.amount=0;msgs.push(`${x.c.name} entfernt`);continue}
-    if((m=z.match(/^(?:nur\s+)?(?:die\s+)?(halbe?n?|hälfte|doppelte?n?|doppelt)\s+(?:portion\s+|menge\s+)?(?:an\s+|von\s+|der\s+)?(.*)$/i))&&(x=find(m[2]))){const k=/doppel/i.test(m[1])?2:.5;setA(x,amt(x)*k,lbl(x));continue}
+  const FILL=/(^| )(dass|g|der|die|das|den|dem|des|vom|von|an|bei|beim|mit|es|sie|er|hatten|hatte|hat|haben|wog|wogen|waren|war|ist|sind|je|jeweils|pro|stück|stk|jedes|jede|jeder|jeden|eigentlich|gewogen|schwer|à|a|nur|eher|ca|etwa|ungefähr|davon|portion|menge|nicht|sondern|statt|anstatt)(?= |$)/g;
+  const find=t=>{t=stem(t);for(let k=0;k<3;k++)t=t.replace(FILL,' ');t=t.replace(/\s+/g,' ').trim();
+    if(!t)return ps.length===1?0:null;
+    if(!multi)return stem(it.name).includes(t.slice(0,5))||t.includes(stem(it.name).split(' ')[0].slice(0,5))?0:null;
+    const hits=ps.map((c,j)=>[c,j]).filter(([c])=>{const n=stem(c.name);return n.includes(t)||t.includes(n.split(' ')[0])||t.split(' ').some(w=>w.length>=4&&n.includes(w.slice(0,Math.max(4,w.length-2))))});
+    return hits.length===1?hits[0][1]:null};
+  const pieces=n=>{const m=String(n).match(/(\d+)\s*(?:x|×|stück|stk\.?|scheiben)\b/i)||String(n).match(/^(\d+)\s+[a-zäöü]/i);return m?+m[1]:0};
+  const set=(i,v,name)=>{v=Math.max(0,v);cur[i]=v;ops.push({op:'amount',i,amount:v,...(name?{name}:{})})};
+  const clauses=q.replace(/,\s*(sondern|statt|anstatt)\b/gi,' $1').split(/\s*(?:(?<!\d),|,(?!\d)|;|\bund\b|\bsowie\b)\s*/i).map(x=>x.trim()).filter(Boolean);if(!clauses.length)return null;
+  for(const cq of clauses){const z=cq.replace(/(\d),(\d)/g,'$1.$2').replace(/(\d)\s*(?=(g|gr|gramm|ml)\b)/gi,'$1 ');let m,i;
+    /* alte → neue Menge: Verhältnis anwenden (gilt auch für „pro Stück“ bei mehreren Stück) */
+    let A=0,B=0,uA='',uB='',rest='';
+    if(m=z.match(new RegExp(`\\bnicht\\s+(?:nur\\s+)?${NB}\\s*(${UN})?\\s+sondern\\s+(?:nur\\s+)?${NB}\\s*(${UN})?`,'i'))){A=+m[1];uA=m[2]||'';B=+m[3];uB=m[4]||''}
+    else if(m=z.match(new RegExp(`${NB}\\s*(${UN})?\\s+(?:statt|anstatt|anstelle von|und nicht)\\s+(?:der\\s+|den\\s+)?${NB}\\s*(${UN})?`,'i'))){B=+m[1];uB=m[2]||'';A=+m[3];uA=m[4]||''}
+    else if(m=z.match(new RegExp(`\\b(?:statt|anstatt)\\s+(?:der\\s+|den\\s+)?${NB}\\s*(${UN})?\\s+(?:nur\\s+)?${NB}\\s*(${UN})?`,'i'))){A=+m[1];uA=m[2]||'';B=+m[3];uB=m[4]||''}
+    if(m){if(!(A>0)||!(B>=0))return null;rest=z.replace(m[0],' ');if((i=find(rest))==null)return null;
+      const unit=uA||uB;if(!unit&&A>12)return null;
+      if(unit){const k=cur[i]/A,n=Math.round(k);if(n<1||Math.abs(k-n)>.1*n)return null}
+      const nm=ps[i].name.replace(new RegExp(`\\b${String(A).replace('.','[.,]')}\\s*(g|ml)\\b`),f(B,1)+' $1');set(i,cur[i]*B/A,nm!==ps[i].name?nm:'');continue}
+    /* „je/pro/jeweils 80 g“ bei mehreren Stück */
+    if(/(^|\s)(je|jeweils|pro|à|jede[rsn]?)(?=\s|$)/i.test(z)&&(m=z.match(new RegExp(`${NB}\\s*${UN}\\b`,'i')))){if((i=find(z.replace(m[0],' ')))==null)return null;const n=pieces(ps[i].name)||(multi?0:pieces(it.name));if(!n)return null;const nm=ps[i].name.replace(/(à|je|a)\s*\d+(?:[.,]\d+)?\s*(g|ml)\b/i,`$1 ${f(+m[1],1)} $2`);set(i,n*+m[1],nm!==ps[i].name?nm:'');continue}
+    if((m=z.match(new RegExp(`^(?:insgesamt|gesamt|zusammen|alles zusammen|alles)\\s+(?:waren\\s+|nur\\s+|=\\s*)?${NB}\\s*${UN}$`,'i')))||(m=z.match(new RegExp(`^${NB}\\s*${UN}\\s+(?:insgesamt|gesamt|zusammen)$`,'i')))){ops.push({op:'total',amount:+m[1]});const t=cur.reduce((s,x)=>s+x,0)||1;cur.forEach((x,j)=>cur[j]=x*+m[1]/t);continue}
+    if((m=z.match(new RegExp(`^(?:nur\\s+|eher\\s+|ca\\.?\\s+|etwa\\s+)?${NB}\\s*${UN}\\s+(weniger|mehr)\\s*(.*)$`,'i')))&&(i=find(m[3]))!=null){set(i,cur[i]+(+m[1])*(m[2].toLowerCase()==='weniger'?-1:1));continue}
+    if((m=z.match(new RegExp(`^(weniger|mehr)\\s+(.+?)\\s*[:(]?\\s*${NB}\\s*${UN}\\)?$`,'i')))&&(i=find(m[2]))!=null){set(i,cur[i]+(+m[3])*(m[1].toLowerCase()==='weniger'?-1:1));continue}
+    if((m=z.match(new RegExp(`^(?:es waren\\s+|waren\\s+|nur\\s+|eigentlich\\s+)?${NB}\\s*${UN}\\s+(.+)$`,'i')))&&(i=find(m[2]))!=null){set(i,+m[1]);continue}
+    if((m=z.match(new RegExp(`^(.+?)\\s+(?:nur\\s+|waren\\s+|war\\s+|sind\\s+|ist\\s+|hatten\\s+|hatte\\s+|wog\\s+|wogen\\s+|eher\\s+|=\\s*)?(?:nur\\s+|eigentlich\\s+)?${NB}\\s*${UN}$`,'i')))&&(i=find(m[1]))!=null){set(i,+m[2]);continue}
+    if((m=z.match(/^(?:ohne|keine?n?|kein)\s+(.+)$/i))&&multi&&(i=find(m[1]))!=null){ops.push({op:'remove',i});cur[i]=0;continue}
+    if((m=z.match(/^(.+?)\s+(?:weg|raus|weglassen|entfernen|nicht gegessen)$/i))&&multi&&(i=find(m[1]))!=null){ops.push({op:'remove',i});cur[i]=0;continue}
+    if(m=z.match(/^(?:nur\s+)?(?:die\s+|eine\s+)?(halbe?n?|hälfte|doppelte?n?|doppelt)\s+(?:portion\s+|menge\s+)?(?:an\s+|von\s+|der\s+)?(.*)$/i)){const k=/doppel/i.test(m[1])?2:.5,t=stem(m[2]).replace(FILL,' ').trim();
+      if(!t||t==='alles'||t==='gericht'){const s=cur.reduce((a,x)=>a+x,0);ops.push({op:'total',amount:s*k});cur.forEach((x,j)=>cur[j]=x*k);continue}
+      if((i=find(m[2]))!=null){set(i,cur[i]*k);continue}}
     return null}
-  if(ps.length){cl0.parts=ps.filter(c=>c.amount>0);if(!cl0.parts.length)return null;cl0.amount=Math.round(partsTot(cl0)*10)/10;cl0.per100=aggPer(cl0.parts);if(cl0.parts.length===1){const c=cl0.parts[0];cl0.per100={...c.per100};cl0.parts=[]}}
-  if(!(cl0.amount>0))return null;return{it:cl0,msg:msgs.join(' · ')}}
+  return ops.length?ops:null}
+const FIXPROMPT=`Du korrigierst einen bestehenden Eintrag in einem deutschen Ernährungstagebuch. Du bekommst das Gericht mit seinen nummerierten Bestandteilen (Menge in der gegessenen Portion) und die Korrektur der Person.
+Regeln:
+- Gib NUR die Änderungen zurück, die die Korrektur ausdrücklich verlangt. Alles, was die Person nicht nennt, bleibt exakt wie es ist und taucht in "changes" NICHT auf. Ändere nie Mengen oder Werte anderer Bestandteile, fasse nichts zusammen und teile nichts auf.
+- "amount": neue Menge eines Bestandteils in g bzw. ml (bezogen auf die gegessene Portion). „x g weniger/mehr“ bezieht sich auf die bisherige Menge. Nennt die Person eine alte und eine neue Menge pro Stück (z. B. „Schnitzel nicht 60 g sondern 80 g“) und enthält der Bestandteil mehrere Stück (bisher 120 g = 2 × 60 g), dann gilt die neue Menge pro Stück: 2 × 80 g = 160 g.
+- "remove": Bestandteil wurde nicht gegessen. "replace": Bestandteil war etwas anderes (anderes Produkt, andere Sorte, Marke, Zubereitung); gib name und per100 des richtigen Lebensmittels an, "amount" nur, wenn sich auch die Menge ändert, sonst 0. "add": fehlender Bestandteil mit Menge und per100. "total": nur wenn die Person ausdrücklich die Gesamtmenge des ganzen Gerichts korrigiert; alle Bestandteile werden dann gleichmäßig angepasst.
+- "index" ist die Nummer des Bestandteils aus der Liste.
+- "name" nur ausfüllen, wenn die Person ausdrücklich einen anderen Namen will oder das Gericht ein ganz anderes ist, sonst "".
+- Ist unklar, welcher Bestandteil gemeint ist oder was sich ändern soll, rate nicht: "changes" leer und kurze Rückfrage in "question".
+- "understood": ein kurzer Satz, was du geändert hast.
+Antworte NUR mit JSON in dieser Form:
+{"changes":[{"op":"amount","index":0,"amount":0},{"op":"remove","index":0},{"op":"replace","index":0,"name":"","brand":"","amount":0,"per100":${PER},"fvl":0,"nova":1,"cat":"allgemein","ref":0},{"op":"add","name":"","brand":"","amount":0,"unit":"g","per100":${PER},"fvl":0,"nova":1,"cat":"allgemein","ref":0},{"op":"total","amount":0}],"name":"","question":"","understood":""}
+Die Beispiele in "changes" zeigen nur die möglichen Formen; gib nur die tatsächlich nötigen Änderungen zurück. Einheiten in per100 wie üblich: kcal; g für protein, fat, satfat, carbs, sugar, fiber, salt, water, alcohol; mg für vitc, calcium, iron, magnesium, potassium, zinc, chol, b1, b2, b6, vite, chloride, fluoride, copper, manganese, phosphorus, sulfur; µg für vitd, b12, folate, vita, iodine, selenium. Unbekannte Werte weglassen.`;
+async function aiOps(it,q,ans){if(!sample)throw new Error('Claude ist noch nicht eingerichtet (⋮ › Einstellungen › Claude-Zugang).');const{ps}=fixBase(it);
+  const list=ps.map((p,j)=>`${j}: ${p.name}${p.brand?' ('+p.brand+')':''} – ${f(p.amount,1)} ${p.unit||'g'} (${f(p.per100.kcal)} kcal pro 100 ${p.unit||'g'})`).join('\n');
+  let o0=it;while(o0._prev)o0=o0._prev;const hist=o0!==it?`\nUrsprünglich erkannt (vor den Korrekturen): „${o0.name}“, insgesamt ${f(o0.amount,1)} ${o0.unit||'g'}: ${fixBase(o0).ps.map(p=>`${p.name} ${f(p.amount,1)} ${p.unit||'g'}`).join('; ')}. Will die Person zurück zum Ursprung, setze die Mengen der Liste oben entsprechend.\n`:'';
+  const v=await sample.json(FIXPROMPT+brandText()+`\n\nGericht: „${it.name}“${it.brand?' ('+it.brand+')':''}, insgesamt ${f(it.amount,1)} ${it.unit||'g'}.\nBestandteile:\n${list}\n${hist}`+(ans?`\nDeine Rückfrage dazu war: ${it.q}\nAntwort der Person: ${q}\nIst die Rückfrage damit beantwortet, lass "question" leer. Bleibt alles gleich, ist "changes" leer.`:`\nKorrektur der Person: ${q}`),{modelTier:'default'});
+  const hasPer=p=>p&&typeof p==='object'&&Object.values(p).some(x=>x!==''&&x!=null&&isFinite(parseFloat(String(x).replace(',','.'))));
+  const comp=x=>{const name=String(x?.name||'').trim().slice(0,80);if(!name)return null;const ux=String(x.unit||'g').toLowerCase();
+    return{name,brand:String(x.brand||'').slice(0,80),amount:numS(x.amount),unit:ux==='ml'?'ml':'g',per100:hasPer(x.per100)?normPer(x.per100):null,fvl:Math.min(100,num(x.fvl)),nova:Math.min(4,Math.round(num(x.nova))),...catRef(x)}};
+  const ops=[];for(const x of(Array.isArray(v?.changes)?v.changes:[]).slice(0,30)){const op=String(x?.op||'').toLowerCase(),i=Number.isFinite(+x?.index)?Math.round(+x.index):-1;
+    if(op==='amount')ops.push({op,i,amount:Number.isFinite(+x.amount)?+x.amount:numS(x.amount)});
+    else if(op==='remove')ops.push({op,i});
+    else if(op==='replace'){const c=comp(x);if(c)ops.push({op,i,c})}
+    else if(op==='add'){const c=comp(x);if(c)ops.push({op,c})}
+    else if(op==='total')ops.push({op,amount:numS(x.amount)})}
+  return{ops,name:String(v?.name||'').slice(0,120),question:String(v?.question||'').slice(0,300),understood:String(v?.understood||'').slice(0,200)}}
+/* Korrektur ausführen: erst lokal, sonst Claude. Liefert {it,msg} mit Rückgängig-Stand (it._prev) */
+async function correctItem(it,q){const ans=!!it.q,base=x=>{const y=clean({...x,_prev:null});delete y._prev;delete y.fixNote;return y};
+  if(!ans&&it._prev&&/^(bitte\s+)?(alles\s+)?(wieder\s+)?(zurück|rückgängig|wie vorher|wie am anfang|wie ursprünglich|ursprünglich|original)\b/i.test(q.trim())){let o=it._prev;if(/anfang|ursprüng|original/i.test(q))while(o._prev)o=o._prev;return{it:clean(o),msg:'Korrektur rückgängig gemacht'}}
+  let ops=ans?null:localOps(it,q),name='',question='',how='';
+  if(!ops){const r=await aiOps(it,q,ans);ops=r.ops;name=r.name;question=r.question;how=r.understood}
+  if(!ops.length&&!name){if(question){const n=base(it);n.q=question;n._prev=undoChain(it);return{it:n,msg:'Claude hat eine Rückfrage'}}
+    if(ans){const n=base(it);n.q='';n.confidence=Math.max(+n.confidence||0,.7);n._prev=undoChain(it);return{it:n,msg:'Danke, die Werte bleiben so'}}
+    throw Object.assign(new Error('Ich konnte nicht erkennen, was sich ändern soll. Es wurde nichts geändert. Nenne bitte Bestandteil und Menge, z. B. „Schnitzel 80 g statt 60 g“.'),{plain:true})}
+  const r=applyFix(it,ops,name);
+  if(!r)throw Object.assign(new Error('Die Korrektur ließ sich keinem Bestandteil sicher zuordnen. Es wurde nichts geändert. Nenne den Bestandteil bitte genauer.'),{plain:true});
+  const n=r.it;n.q=question||'';if(ans)n.confidence=Math.max(+n.confidence||0,.7);
+  const msg=(r.msgs.length?r.msgs.join(' · '):name?'Name: '+name:how)||'Korrigiert';n.fixNote=msg;n._prev=undoChain(it);
+  const dir=/\b(weniger|ohne|kein|keine|weg|raus|halb|hälfte|nur)\b/i.test(q)?-1:/\b(mehr|zusätzlich|extra|doppelt|noch)\b/i.test(q)?1:0,k0=iv(it,'kcal'),k1=iv(n,'kcal');
+  return{it:n,msg:dir&&(k1-k0)*dir<-5?`${msg}. Achtung: ${f(k1)} statt ${f(k0)} kcal passt nicht zu „${q.slice(0,40)}“.`:msg}}
+/* bis zu 5 Korrekturen rückgängig machen */
+function undoChain(it){const c=clean(it);let x=c,d=1;while(x._prev&&d<5){x=x._prev;d++}if(x)delete x._prev;return c}
 async function saveMeal(sure){if(!draft.length&&!draftIn.length)return;
   const big=draft.filter(it=>it.amount>3000);if(big.length&&!sure){openDlg(`<h2 id="dlgT" style="margin-top:0">Stimmt das?</h2><p>${big.map(it=>`<b>${esc(it.name)}</b>: ${f(it.amount)} ${esc(it.unit||'g')} (${f(iv(it,'kcal'))} kcal)`).join('<br>')}</p><p class="small mut">Das ist ungewöhnlich viel für ein Gericht.</p>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="ghost" data-a="n">Korrigieren</button><button class="pri" data-a="y">Ja, speichern</button></div>`);
@@ -1374,7 +1476,7 @@ async function saveMeal(sure){if(!draft.length&&!draftIn.length)return;
   if(draftIn.length){const add=draftIn.map(x=>({id:'i'+uidGen(),date:d,ts:dt.getTime(),...x,input:draftInput.slice(0,300)}));S.intake=(S.intake||[]).concat(add);for(const x of add)if(!(await put('intake',x))){S.intake=S.intake.filter(y=>!add.includes(y));return}
     const onlyMed=add.every(x=>x.kind==='med');draftIn=[];
     if(!draft.length){draftInput='';renderDraft();resetForm();anchor=pd(d);per='tag';nav(onlyMed?'heute':'tagebuch');toast(onlyMed?'Medikament protokolliert':'Nahrungsergänzung gespeichert');return}}
-  const m={id:'m'+uidGen(),date:d,ts:dt.getTime(),type:$('#mType').value,input:draftInput.slice(0,500),satiety:0,items:draft.map(({alts,q,confidence,seen,...r})=>r)};
+  const m={id:'m'+uidGen(),date:d,ts:dt.getTime(),type:$('#mType').value,input:draftInput.slice(0,500),satiety:0,items:draft.map(({alts,q,confidence,seen,_prev,fixNote,_nb,...r})=>r)};
   const t=mergeTarget(m);let saved=m;
   if(t){const bak=clean(t);t.items=(t.items||[]).concat(m.items);t.input=[t.input,m.input].filter(Boolean).join(' | ').slice(0,500);t.ts=Math.min(t.ts,m.ts);if(!(await put('meals',t))){Object.assign(t,bak);return}saved=t}
   else{S.meals.push(m);if(!(await put('meals',m))){S.meals.pop();return}}
