@@ -1150,10 +1150,10 @@ async function consolidate(){await migrateDrinks();let merged=0;const srt=[...S.
   for(const k of keep.filter(k=>k.changed)){if(await put('meals',k.m)){for(const g of k.gone){S.meals=S.meals.filter(x=>x!==g);await del('meals',g.id)}}}
   if(mode!=='db')lsPut();return merged}
 let formDirty=false,preset=null;
-function resetForm(){const n=new Date(),lt=loaded?ldToday():ymd(n);$('#mDate').value=lt;$('#mDate').max=lt;$('#mTime').value=pad(n.getHours())+':'+pad(n.getMinutes());$('#mType').value=guessType();formDirty=false}
+function resetForm(){const n=new Date(),lt=loaded?ldToday():ymd(n);$('#mDate').value=lt;$('#mDate').max=ymd(n);$('#mTime').value=pad(n.getHours())+':'+pad(n.getMinutes());$('#mType').value=guessType();formDirty=false}
 /* Beim Öffnen von Hinzufügen: Datum, Uhrzeit und Mahlzeit neu setzen, außer sie wurden selbst geändert */
 function prepForm(){if(preset){resetForm();const p=preset;preset=null;$('#mType').value=p.type;if(p.date!==ldToday()){$('#mDate').value=p.date;$('#mTime').value={'Frühstück':'08:00','Mittagessen':'12:30','Abendessen':'19:00','Snack':'16:00'}[p.type]||'12:00'}formDirty=true;return}
-  if(!formDirty)resetForm();$('#mDate').max=ldToday()}
+  if(!formDirty)resetForm();$('#mDate').max=ymd(new Date())}
 ['#mDate','#mTime','#mType'].forEach(s=>$(s).addEventListener('change',()=>formDirty=true));
 const PLAIN=/^(Nichts erkannt|Keine Zutaten|Im Bild|Auf dem Foto|Claude ist|Claude hat|Claudes Antwort|Auf deinem|Der API-Key|Dein API-Key|Gerade zu viele|Keine Verbindung|Die Antwort von Claude|Der Speicher)/;
 function aiErr(e){const c=e&&e.code,m=String(e&&e.message||e||'');return c==='not_granted'?'Claude wurde für diese Seite nicht freigegeben.':c==='rate_limited'?'Gerade zu viele Anfragen. Bitte gleich nochmal versuchen.':e&&e.plain||PLAIN.test(m)?m:e instanceof SyntaxError||/JSON/.test(m)?'Claudes Antwort war unvollständig. Bitte nochmal versuchen.':'Claude konnte nicht antworten: '+m}
@@ -1366,8 +1366,11 @@ async function saveMeal(sure){if(!draft.length&&!draftIn.length)return;
   const big=draft.filter(it=>it.amount>3000);if(big.length&&!sure){openDlg(`<h2 id="dlgT" style="margin-top:0">Stimmt das?</h2><p>${big.map(it=>`<b>${esc(it.name)}</b>: ${f(it.amount)} ${esc(it.unit||'g')} (${f(iv(it,'kcal'))} kcal)`).join('<br>')}</p><p class="small mut">Das ist ungewöhnlich viel für ein Gericht.</p>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="ghost" data-a="n">Korrigieren</button><button class="pri" data-a="y">Ja, speichern</button></div>`);
     $('#dlg').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;closeDlg();if(b.dataset.a==='y')saveMeal(true)};return}
-  if(($('#mDate').value||'')>ldToday()){toast('Für künftige Tage kann nichts eingetragen werden');return}
-  const d=$('#mDate').value||ldToday(),[hh,mm]=($('#mTime').value||'12:00').split(':').map(Number),dt=pd(d);dt.setHours(hh||0,mm||0);if((hh||0)+(mm||0)/60<dsH(d))dt.setDate(dt.getDate()+1);
+  /* Datum = Esstag (Tag endet 4:30 bzw. 11:30). Steht im Feld schon das Kalenderdatum nach Mitternacht
+     (z. B. 13.12. 00:45), gilt es als Kalenderzeitpunkt und zählt zum vorherigen Esstag. */
+  let d=$('#mDate').value||ldToday();const[hh,mm]=($('#mTime').value||'12:00').split(':').map(Number),dt=pd(d);dt.setHours(hh||0,mm||0);
+  if(d>ldToday()){d=ldOf(dt.getTime());if(d>ldToday()||dt.getTime()>Date.now()+15*60e3){toast('Für künftige Tage kann nichts eingetragen werden');return}}
+  else if((hh||0)+(mm||0)/60<dsH(d))dt.setDate(dt.getDate()+1);
   if(draftIn.length){const add=draftIn.map(x=>({id:'i'+uidGen(),date:d,ts:dt.getTime(),...x,input:draftInput.slice(0,300)}));S.intake=(S.intake||[]).concat(add);for(const x of add)if(!(await put('intake',x))){S.intake=S.intake.filter(y=>!add.includes(y));return}
     const onlyMed=add.every(x=>x.kind==='med');draftIn=[];
     if(!draft.length){draftInput='';renderDraft();resetForm();anchor=pd(d);per='tag';nav(onlyMed?'heute':'tagebuch');toast(onlyMed?'Medikament protokolliert':'Nahrungsergänzung gespeichert');return}}
